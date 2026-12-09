@@ -104,9 +104,11 @@ function mkLoop(pts){const n=pts.length,cum=new Float64Array(n+1);for(let i=0;i<
 function segIdx(L,s){let lo=0,hi=L.n-1;while(lo<hi){const m=(lo+hi+1)>>1;if(L.cum[m]<=s)lo=m;else hi=m-1}return lo}
 function at(L,s){s=((s%L.total)+L.total)%L.total;const i=segIdx(L,s),a=L.pts[i],b=L.pts[(i+1)%L.n],sl=L.cum[i+1]-L.cum[i],f=sl>0?(s-L.cum[i])/sl:0;
   const dx=sl>0?(b[0]-a[0])/sl:1,dy=sl>0?(b[1]-a[1])/sl:0;return {x:a[0]+(b[0]-a[0])*f,y:a[1]+(b[1]-a[1])*f,seg:i,dx,dy}}
+// (a run that starts and ends on the same point, as a loop with a single corner does, is measured from that point: against a
+//  zero-length chord every distance would read 0 and the whole loop would collapse to a dot)
 function rdp(pts,eps){const n=pts.length;if(n<3)return pts.slice();const keep=new Uint8Array(n);keep[0]=keep[n-1]=1;const st=[[0,n-1]];
-  while(st.length){const [a,b]=st.pop();const ax=pts[a][0],ay=pts[a][1],dx=pts[b][0]-ax,dy=pts[b][1]-ay,L=Math.hypot(dx,dy)||1e-9;let md=0,mi=-1;
-    for(let i=a+1;i<b;i++){const d=Math.abs((pts[i][0]-ax)*dy-(pts[i][1]-ay)*dx)/L;if(d>md){md=d;mi=i}}
+  while(st.length){const [a,b]=st.pop();const ax=pts[a][0],ay=pts[a][1],dx=pts[b][0]-ax,dy=pts[b][1]-ay,L=Math.hypot(dx,dy),pt=L<1e-6;let md=0,mi=-1;
+    for(let i=a+1;i<b;i++){const d=pt?Math.hypot(pts[i][0]-ax,pts[i][1]-ay):Math.abs((pts[i][0]-ax)*dy-(pts[i][1]-ay)*dx)/L;if(d>md){md=d;mi=i}}
     if(md>eps){keep[mi]=1;st.push([a,mi],[mi,b])}}
   return pts.filter((_,i)=>keep[i])}
 function clipHalf(poly,f){const out=[];for(let i=0,n=poly.length;i<n;i++){const a=poly[i],b=poly[(i+1)%n],fa=f(a),fb=f(b);
@@ -796,10 +798,6 @@ function save(ext,text){const F=recordFrame();if(!F)return;dl(`${baseName()}_${M
 // ---- frame sequence for After Effects: 0→40 years spread evenly over length×fps frames, zipped
 // ---- After Effects: one shape layer, every outline a path with a hold keyframe per frame (vertices + Bézier tangents), written as an
 // ExtendScript that builds the comp when run (File > Scripts > Run Script File). Paths keep their slot from frame to frame by nearest centre.
-function rdp(pts,tol){if(pts.length<3)return pts.slice();const keep=new Uint8Array(pts.length);keep[0]=keep[pts.length-1]=1;const st=[[0,pts.length-1]];
-  while(st.length){const [a,b]=st.pop();const A=pts[a],B=pts[b],dx=B[0]-A[0],dy=B[1]-A[1],L=Math.hypot(dx,dy)||1e-9;let mi=-1,md=tol;
-    for(let i=a+1;i<b;i++){const d=Math.abs((pts[i][0]-A[0])*dy-(pts[i][1]-A[1])*dx)/L;if(d>md){md=d;mi=i}}if(mi>0){keep[mi]=1;st.push([a,mi],[mi,b])}}
-  return pts.filter((_,i)=>keep[i])}
 function rdpLoop(l,tol){if(l.length<5)return l;let far=0,fd=-1;for(let i=1;i<l.length;i++){const d=dist(l[i],l[0]);if(d>fd){fd=d;far=i}}
   const a=rdp(l.slice(0,far+1),tol),b=rdp(l.slice(far).concat([l[0]]),tol);const out=a.concat(b.slice(1,-1));return out.length>=3?out:l}
 // a closed loop → flat [x,y, inX,inY, outX,outY, …] in comp pixels (tangents relative to their vertex, as AE wants them)
