@@ -1,0 +1,932 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>시트지 노화</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@900&family=Noto+Serif+KR:wght@900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e6e4df;--fg:#111;color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:13px/1 ui-monospace,Menlo,Consolas,monospace}
+body{display:flex;flex-direction:column}
+#stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:16px}
+#cv{display:block}
+#bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:14px 16px;border-top:1px solid var(--fg)}
+#txt{width:12ch;font:inherit;color:var(--fg);background:transparent;border:0;border-bottom:1px solid var(--fg);border-radius:0;padding:1px 0}
+#txt::placeholder{color:var(--fg);opacity:.45}
+#fnt{font:inherit;color:var(--fg);background:var(--bg);border:0;border-bottom:1px solid var(--fg);border-radius:0;padding:1px 0}
+#vert{accent-color:var(--fg);margin:0}
+#open,.lk{cursor:pointer;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
+#file{display:none}
+.sw{display:flex;align-items:center;gap:6px;white-space:nowrap}
+input[type=color]{-webkit-appearance:none;appearance:none;width:18px;height:18px;padding:0;border:1px solid var(--fg);border-radius:0;background:none;cursor:pointer}
+input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+input[type=color]::-webkit-color-swatch{border:0;border-radius:0}
+input[type=color]::-moz-color-swatch{border:0;border-radius:0}
+#t{flex:1;min-width:160px;-webkit-appearance:none;appearance:none;height:16px;background:transparent;margin:0}
+#t::-webkit-slider-runnable-track{height:1px;background:var(--fg)}
+#t::-moz-range-track{height:1px;background:var(--fg)}
+#t::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:16px;background:var(--fg);border:0;border-radius:0;margin-top:-7.5px}
+#t::-moz-range-thumb{width:10px;height:16px;background:var(--fg);border:0;border-radius:0}
+#seed,.num{width:11ch;font:inherit;color:var(--fg);background:transparent;border:0;border-bottom:1px solid var(--fg);border-radius:0;padding:1px 0;-moz-appearance:textfield}
+#seed::-webkit-inner-spin-button,#seed::-webkit-outer-spin-button,.num::-webkit-inner-spin-button,.num::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+#seqp{position:fixed;left:16px;right:16px;bottom:50px;display:flex;flex-wrap:wrap;align-items:center;gap:14px 18px;padding:12px 14px;background:var(--bg);border:1px solid var(--fg)}
+#seqp[hidden]{display:none}
+#seqp .num{width:6ch}
+#sqf{font:inherit;color:var(--fg);background:var(--bg);border:0;border-bottom:1px solid var(--fg);border-radius:0;padding:1px 0}
+#sqb{accent-color:var(--fg);margin:0}
+#sqn{opacity:.6;white-space:nowrap}
+#busy{min-width:7ch;opacity:.6;white-space:nowrap}
+#yr{width:4ch;text-align:right;font-variant-numeric:tabular-nums}
+@media (max-width:560px){#bar{flex-wrap:wrap}#t{flex-basis:100%;order:9}}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="cv"></canvas></div>
+<div id="bar">
+  <label id="open" for="file">파일 열기</label>
+  <input id="file" type="file" accept=".svg,.ai,.pdf,image/svg+xml,application/pdf,application/postscript,image/png,image/jpeg">
+  <input id="txt" type="text" maxlength="24" placeholder="글자 입력 ↵" aria-label="글자 입력" enterkeyhint="done">
+  <select id="fnt" aria-label="글꼴"><option value="sans">고딕</option><option value="serif">명조</option></select>
+  <label class="sw"><input id="vert" type="checkbox"> 세로</label>
+  <a class="lk" id="eps">EPS 저장</a>
+  <a class="lk" id="svg">SVG 저장</a>
+  <a class="lk" id="seqb" title="After Effects용 프레임 시퀀스">시퀀스</a>
+  <label class="sw">글자 <input id="fgc" type="color" value="#000000"></label>
+  <label class="sw">배경 <input id="bgc" type="color" value="#e6e4df"></label>
+  <label class="sw">시드 <input id="seed" type="number" min="0" step="1" value="1987"></label>
+  <a class="lk" id="reseed" title="새 시드">무작위</a>
+  <input id="t" type="range" min="0" max="1000" value="0" aria-label="세월">
+  <span id="yr">0년</span>
+  <span id="busy"></span>
+</div>
+<div id="seqp" hidden>
+  <label class="sw">형식 <select id="sqf"><option value="png">PNG · 투명 배경</option><option value="eps">EPS · 벡터</option><option value="ae">AE 셰이프 레이어 · 패스 키프레임 (.jsx)</option></select></label>
+  <label class="sw">길이 <input id="sqs" class="num" type="number" min="1" max="120" value="10">초</label>
+  <label class="sw">fps <input id="sqr" class="num" type="number" min="1" max="60" value="24"></label>
+  <label class="sw" id="sqwl">폭 <input id="sqw" class="num" type="number" min="64" max="8000" step="10" value="1920">px</label>
+  <label class="sw"><input id="sqb" type="checkbox"> 배경색 포함</label>
+  <span id="sqn"></span>
+  <a class="lk" id="sqgo">내보내기</a>
+</div>
+<script>
+'use strict';
+/* =========================================================
+   utilities
+   ========================================================= */
+const $=s=>document.querySelector(s);
+const cv=$('#cv'), ctx=cv.getContext('2d');
+const clamp=(x,a=0,b=1)=>x<a?a:x>b?b:x;
+const smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
+const easeOut=x=>{x=clamp(x);return 1-(1-x)*(1-x)};
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const norm=v=>{const l=Math.hypot(v[0],v[1])||1;return [v[0]/l,v[1]/l]};
+const rot=(v,a)=>[v[0]*Math.cos(a)-v[1]*Math.sin(a),v[0]*Math.sin(a)+v[1]*Math.cos(a)];
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function hash2(i,s){let h=Math.imul(i^0x9e3779b9,0x85ebca6b)^Math.imul(s,0x27d4eb2f);h=Math.imul(h^h>>>13,0xc2b2ae35);h^=h>>>16;return (h>>>0)/4294967296}
+function vnoise(x,s){const i=Math.floor(x),f=x-i,u=f*f*(3-2*f);return (hash2(i,s)*(1-u)+hash2(i+1,s)*u)*2-1}
+function strHash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+const hex2rgb=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+const rgb=c=>`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;
+function areaOf(p){let a=0;for(let i=0,n=p.length;i<n;i++){const q=p[i],r=p[(i+1)%n];a+=q[0]*r[1]-r[0]*q[1]}return a/2}
+function centroid(p){let a=0,x=0,y=0;for(let i=0,n=p.length;i<n;i++){const q=p[i],r=p[(i+1)%n],c=q[0]*r[1]-r[0]*q[1];a+=c;x+=(q[0]+r[0])*c;y+=(q[1]+r[1])*c}
+  if(Math.abs(a)<1e-9){let sx=0,sy=0;for(const q of p){sx+=q[0];sy+=q[1]}return [sx/p.length,sy/p.length]}return [x/(3*a),y/(3*a)]}
+function pip(pt,p){let ins=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>pt[1])!==(b[1]>pt[1])&&pt[0]<(b[0]-a[0])*(pt[1]-a[1])/(b[1]-a[1])+a[0])ins=!ins}return ins}
+function mkCanvas(w,h){const c=document.createElement('canvas');c.width=Math.max(1,w|0);c.height=Math.max(1,h|0);return c}
+const loadImg=src=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('읽을 수 없는 파일'));i.src=src});
+function polyPath(c,p){c.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)c.lineTo(p[i][0],p[i][1]);c.closePath()}
+
+/* closed polyline with arclength */
+function mkLoop(pts){const n=pts.length,cum=new Float64Array(n+1);for(let i=0;i<n;i++)cum[i+1]=cum[i]+dist(pts[i],pts[(i+1)%n]);return {pts,n,cum,total:cum[n]}}
+function segIdx(L,s){let lo=0,hi=L.n-1;while(lo<hi){const m=(lo+hi+1)>>1;if(L.cum[m]<=s)lo=m;else hi=m-1}return lo}
+function at(L,s){s=((s%L.total)+L.total)%L.total;const i=segIdx(L,s),a=L.pts[i],b=L.pts[(i+1)%L.n],sl=L.cum[i+1]-L.cum[i],f=sl>0?(s-L.cum[i])/sl:0;
+  const dx=sl>0?(b[0]-a[0])/sl:1,dy=sl>0?(b[1]-a[1])/sl:0;return {x:a[0]+(b[0]-a[0])*f,y:a[1]+(b[1]-a[1])*f,seg:i,dx,dy}}
+function rdp(pts,eps){const n=pts.length;if(n<3)return pts.slice();const keep=new Uint8Array(n);keep[0]=keep[n-1]=1;const st=[[0,n-1]];
+  while(st.length){const [a,b]=st.pop();const ax=pts[a][0],ay=pts[a][1],dx=pts[b][0]-ax,dy=pts[b][1]-ay,L=Math.hypot(dx,dy)||1e-9;let md=0,mi=-1;
+    for(let i=a+1;i<b;i++){const d=Math.abs((pts[i][0]-ax)*dy-(pts[i][1]-ay)*dx)/L;if(d>md){md=d;mi=i}}
+    if(md>eps){keep[mi]=1;st.push([a,mi],[mi,b])}}
+  return pts.filter((_,i)=>keep[i])}
+function clipHalf(poly,f){const out=[];for(let i=0,n=poly.length;i<n;i++){const a=poly[i],b=poly[(i+1)%n],fa=f(a),fb=f(b);
+  if(fa>=0)out.push(a);if((fa>=0)!==(fb>=0)){const t=fa/(fa-fb);out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}}return out}
+
+/* segment grid (used once, for crack propagation) */
+class SegGrid{
+  constructor(W,H,cs){this.cs=cs;this.gw=Math.ceil(W/cs)+2;this.gh=Math.ceil(H/cs)+2;this.cells=Array.from({length:this.gw*this.gh},()=>[]);this.stamp=0}
+  ci(x,lim){return Math.max(0,Math.min(lim-1,Math.floor(x/this.cs)))}
+  add(s){s.st=0;const x0=this.ci(Math.min(s.ax,s.bx),this.gw),x1=this.ci(Math.max(s.ax,s.bx),this.gw),y0=this.ci(Math.min(s.ay,s.by),this.gh),y1=this.ci(Math.max(s.ay,s.by),this.gh);
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)this.cells[y*this.gw+x].push(s)}
+  hit(p,q,ign,ignR,type){const st=++this.stamp,rx=q[0]-p[0],ry=q[1]-p[1];let best=null,bt=Infinity;
+    const x0=this.ci(Math.min(p[0],q[0]),this.gw),x1=this.ci(Math.max(p[0],q[0]),this.gw),y0=this.ci(Math.min(p[1],q[1]),this.gh),y1=this.ci(Math.max(p[1],q[1]),this.gh);
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)for(const s of this.cells[y*this.gw+x]){if(s.st===st)continue;s.st=st;if(type&&s.type!==type)continue;
+      const sx=s.bx-s.ax,sy=s.by-s.ay,den=rx*sy-ry*sx;if(Math.abs(den)<1e-12)continue;const qx=s.ax-p[0],qy=s.ay-p[1];
+      const t=(qx*sy-qy*sx)/den,u=(qx*ry-qy*rx)/den;if(t<0||t>1||u<0||u>1)continue;const hx=p[0]+rx*t,hy=p[1]+ry*t;
+      if(ign&&Math.hypot(hx-ign[0],hy-ign[1])<ignR)continue;if(t<bt){bt=t;best={pt:[hx,hy],seg:s,t}}}
+    return best}
+  ray(o,d,maxD){const h=this.hit(o,[o[0]+d[0]*maxD,o[1]+d[1]*maxD],o,0.9,'edge');return h?h.t*maxD:Infinity}
+}
+
+/* =========================================================
+   1. input → drawable (SVG / AI·PDF / raster)
+   ========================================================= */
+function unitPx(v){if(!v)return NaN;const m=String(v).trim().match(/^([\d.+-eE]+)\s*([a-z%]*)$/);if(!m)return NaN;const n=parseFloat(m[1]);
+  return n*({'':1,px:1,pt:4/3,pc:16,mm:3.7795,cm:37.795,in:96}[m[2]]??NaN)}
+function svgDrawable(text){
+  const doc=new DOMParser().parseFromString(text,'image/svg+xml');const svg=doc.documentElement;
+  if(!svg||svg.nodeName.toLowerCase()!=='svg'||doc.querySelector('parsererror'))throw new Error('SVG 해석 실패');
+  let w,h;const vb=svg.getAttribute('viewBox');
+  if(vb){const v=vb.trim().split(/[\s,]+/).map(Number);w=v[2];h=v[3]}
+  else{w=unitPx(svg.getAttribute('width'));h=unitPx(svg.getAttribute('height'));if(!(w>0&&h>0)){w=1000;h=1000}svg.setAttribute('viewBox',`0 0 ${w} ${h}`)}
+  if(!(w>0&&h>0))throw new Error('SVG 크기 없음');
+  return {baseW:w,baseH:h,draw:async(c,s,ox=0,oy=0)=>{svg.setAttribute('width',w*s);svg.setAttribute('height',h*s);
+    const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));
+    try{const img=await loadImg(url);c.drawImage(img,-ox,-oy,w*s,h*s)}finally{URL.revokeObjectURL(url)}}};
+}
+function imageDrawable(img){return {baseW:img.naturalWidth,baseH:img.naturalHeight,draw:async(c,s,ox=0,oy=0)=>{c.drawImage(img,-ox,-oy,img.naturalWidth*s,img.naturalHeight*s)}}}
+// typed lettering: Noto Sans KR / Noto Serif KR at their heaviest (thin hairlines would only crumble), across or stacked downwards
+const FONTS={sans:'"Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif',serif:'"Noto Serif KR","Batang","AppleMyungjo",serif'};
+function textDrawable(str,font='sans',vert=false){const fam=px=>`900 ${px}px ${FONTS[font]||FONTS.sans}`,mc=document.createElement('canvas').getContext('2d');mc.font=fam(340);
+  const chars=[...str];let bw,bh;
+  if(vert){const cw=Math.max(200,...chars.map(ch=>mc.measureText(ch).width));bw=Math.ceil(cw+120);bh=Math.ceil(chars.length*360+120)}
+  else{bw=Math.ceil(Math.max(200,mc.measureText(str).width)+120);bh=440}
+  return {baseW:bw,baseH:bh,draw:async(c,s,ox=0,oy=0)=>{c.fillStyle='#000';c.font=fam(340*s);c.textAlign='center';c.textBaseline='middle';
+    if(vert)chars.forEach((ch,i)=>c.fillText(ch,bw/2*s-ox,(60+180+i*360)*s-oy));else c.fillText(str,bw/2*s-ox,bh/2*s-oy)}}}
+
+/* Illustrator .ai (PDF-compatible) / .pdf: read the first page's content stream and rebuild its paths as SVG */
+async function inflate(bytes){const s=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));return new Uint8Array(await new Response(s).arrayBuffer())}
+function balanced(S,i){let d=0,j=i;for(;j<S.length;j++){if(S[j]==='<'&&S[j+1]==='<'){d++;j++}else if(S[j]==='>'&&S[j+1]==='>'){d--;j++;if(d===0)return S.slice(i,j+1)}}return S.slice(i)}
+function pdfTokens(s){const T=[],n=s.length,delim=/[\s\/\[\]()<>{}%]/;let i=0;
+  while(i<n){const c=s[i];
+    if(c===' '||c==='\n'||c==='\r'||c==='\t'||c==='\f'||c==='\0'){i++;continue}
+    if(c==='%'){while(i<n&&s[i]!=='\n'&&s[i]!=='\r')i++;continue}
+    if(c==='('){let d=1;i++;while(i<n&&d>0){if(s[i]==='\\'){i+=2;continue}if(s[i]==='(')d++;else if(s[i]===')')d--;i++}T.push({t:'s'});continue}
+    if(c==='<'&&s[i+1]==='<'){T.push({t:'<<'});i+=2;continue}
+    if(c==='>'&&s[i+1]==='>'){T.push({t:'>>'});i+=2;continue}
+    if(c==='<'){const j=s.indexOf('>',i);T.push({t:'s'});i=j<0?n:j+1;continue}
+    if('[]{}'.includes(c)){T.push({t:c});i++;continue}
+    if(c==='/'){let j=i+1;while(j<n&&!delim.test(s[j]))j++;T.push({t:'n',v:s.slice(i+1,j)});i=j;continue}
+    let j=i;while(j<n&&!delim.test(s[j]))j++;if(j===i)j++;const w=s.slice(i,j);i=j;
+    if(/^[+-]?(\d+\.?\d*|\.\d+)$/.test(w))T.push({t:'#',v:parseFloat(w)});
+    else{T.push({t:'o',v:w});if(w==='ID'){const k=s.indexOf('EI',i);i=k<0?n:k+2}}}
+  return T}
+async function pdfDrawable(buf){
+  const u8=new Uint8Array(buf);let S='';for(let i=0;i<u8.length;i+=0x8000)S+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));
+  if(S.indexOf('%PDF')<0||S.indexOf('%PDF')>1024)throw new Error('PDF 호환 저장된 AI만 가능');
+  const objAt=n=>{const re=new RegExp('(?:^|[^0-9])'+n+'\\s+0\\s+obj','g');let m,last=-1;while((m=re.exec(S)))last=m.index+m[0].length;return last};
+  const getStream=async n=>{const p=objAt(n);if(p<0)return null;const ds=S.indexOf('<<',p);const dict=balanced(S,ds);let k=S.indexOf('stream',ds+dict.length)+6;
+    if(S[k]==='\r')k++;if(S[k]==='\n')k++;let len=NaN;const lm=dict.match(/\/Length\s+(\d+)(\s+0\s+R)?/);
+    if(lm){if(lm[2]){const q=objAt(+lm[1]);len=parseInt(S.slice(q,q+40).trim())}else len=+lm[1]}
+    if(!(len>0))len=S.indexOf('endstream',k)-k;let data=u8.subarray(k,k+len);
+    if(/FlateDecode/.test(dict))data=await inflate(data);else if(/\/Filter/.test(dict))throw new Error('지원하지 않는 압축');
+    let str='';for(let i=0;i<data.length;i+=0x8000)str+=String.fromCharCode.apply(null,data.subarray(i,i+0x8000));return str};
+  const pm=/\/Type\s*\/Page(?![a-zA-Z])/.exec(S);if(!pm)throw new Error('페이지를 찾지 못함 (PDF 호환으로 저장 필요)');
+  const ob=S.lastIndexOf(' obj',pm.index);const pd=balanced(S,S.indexOf('<<',ob));
+  const mbm=pd.match(/\/MediaBox\s*\[([^\]]+)\]/)||S.match(/\/MediaBox\s*\[([^\]]+)\]/);const mb=mbm?mbm[1].trim().split(/\s+/).map(Number):[0,0,1000,1000];
+  const cm=pd.match(/\/Contents\s*(\[([^\]]*)\]|(\d+)\s+0\s+R)/);if(!cm)throw new Error('내용이 없음');
+  const refs=cm[2]?[...cm[2].matchAll(/(\d+)\s+0\s+R/g)].map(x=>+x[1]):[+cm[3]];
+  let content='';for(const r of refs)content+=(await getStream(r)||'')+'\n';
+  const W=mb[2]-mb[0],H=mb[3]-mb[1],T=pdfTokens(content),out=[];let st=[],gs={m:[1,0,0,1,0,0],fc:[0,0,0],lw:1},stack=[],d='',cur=[0,0],sub=[0,0],text=false;
+  const P=(x,y)=>{const m=gs.m;const X=m[0]*x+m[2]*y+m[4],Y=m[1]*x+m[3]*y+m[5];return `${(X-mb[0]).toFixed(3)} ${(mb[3]-Y).toFixed(3)}`};
+  const col=a=>a.length===1?[a[0]*255,a[0]*255,a[0]*255]:a.length===3?a.map(v=>v*255):a.length===4?[255*(1-a[0])*(1-a[3]),255*(1-a[1])*(1-a[3]),255*(1-a[2])*(1-a[3])]:null;
+  const emit=(fill,eo,stroke)=>{if(!d)return;const c=rgb(gs.fc);if(fill)out.push(`<path d="${d}" fill="${c}" fill-rule="${eo?'evenodd':'nonzero'}"/>`);
+    if(stroke){const m=gs.m,sc=Math.sqrt(Math.abs(m[0]*m[3]-m[1]*m[2]))||1;out.push(`<path d="${d}" fill="none" stroke="${c}" stroke-width="${gs.lw*sc}"/>`)}d=''};
+  for(const tk of T){if(tk.t==='#'){st.push(tk.v);continue}if(tk.t!=='o'){if(tk.t==='n')st.push(tk.v);continue}const o=tk.v,a=st.filter(x=>typeof x==='number');
+    switch(o){
+      case 'q':stack.push({m:gs.m.slice(),fc:gs.fc.slice(),lw:gs.lw});break;
+      case 'Q':if(stack.length)gs=stack.pop();break;
+      case 'cm':{const [A,B,C,D,E,F]=a.slice(-6),m=gs.m;gs.m=[A*m[0]+B*m[2],A*m[1]+B*m[3],C*m[0]+D*m[2],C*m[1]+D*m[3],E*m[0]+F*m[2]+m[4],E*m[1]+F*m[3]+m[5]];break}
+      case 'm':cur=a.slice(-2);sub=cur;d+=`M${P(...cur)}`;break;
+      case 'l':cur=a.slice(-2);d+=`L${P(...cur)}`;break;
+      case 'c':{const v=a.slice(-6);d+=`C${P(v[0],v[1])} ${P(v[2],v[3])} ${P(v[4],v[5])}`;cur=[v[4],v[5]];break}
+      case 'v':{const v=a.slice(-4);d+=`C${P(...cur)} ${P(v[0],v[1])} ${P(v[2],v[3])}`;cur=[v[2],v[3]];break}
+      case 'y':{const v=a.slice(-4);d+=`C${P(v[0],v[1])} ${P(v[2],v[3])} ${P(v[2],v[3])}`;cur=[v[2],v[3]];break}
+      case 'h':d+='Z';cur=sub;break;
+      case 're':{const [x,y,w,h]=a.slice(-4);d+=`M${P(x,y)}L${P(x+w,y)}L${P(x+w,y+h)}L${P(x,y+h)}Z`;cur=sub=[x,y];break}
+      case 'f':case 'F':emit(true,false,false);break;case 'f*':emit(true,true,false);break;
+      case 'B':emit(true,false,true);break;case 'B*':emit(true,true,true);break;
+      case 'b':d+='Z';emit(true,false,true);break;case 'b*':d+='Z';emit(true,true,true);break;
+      case 'S':emit(false,false,true);break;case 's':d+='Z';emit(false,false,true);break;
+      case 'n':d='';break;case 'w':gs.lw=a[a.length-1]??1;break;
+      case 'g':case 'rg':case 'k':case 'sc':case 'scn':{const c=col(o==='g'?a.slice(-1):o==='rg'?a.slice(-3):o==='k'?a.slice(-4):a);if(c)gs.fc=c;break}
+      case 'BT':text=true;break}
+    st=[]}
+  if(!out.length)throw new Error(text?'텍스트는 윤곽선으로 변환해 주세요':'도형이 없음');
+  return svgDrawable(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}">${out.join('')}</svg>`);
+}
+
+/* =========================================================
+   2. drawable → binary mask → traced contours
+   ========================================================= */
+function detectMode(c){const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,w=c.width,h=c.height;let aSum=0,n=0;const rs=[],gs=[],bs=[];
+  const take=(x,y)=>{const i=(y*w+x)*4;aSum+=d[i+3];n++;rs.push(d[i]);gs.push(d[i+1]);bs.push(d[i+2])};
+  for(let x=0;x<w;x+=2){take(x,0);take(x,h-1)}for(let y=0;y<h;y+=2){take(0,y);take(w-1,y)}
+  if(aSum/n<128)return {mode:'alpha'};const med=a=>a.sort((p,q)=>p-q)[a.length>>1];return {mode:'color',bg:[med(rs),med(gs),med(bs)]}}
+// m: binary mask (for inside tests); cov: the renderer's own anti-aliased coverage 0..1, so the traced outline is sub-pixel exact, without staircase
+function fgMask(c,M){const w=c.width,h=c.height,d=c.getContext('2d').getImageData(0,0,w,h).data,m=new Uint8Array(w*h),cov=new Float32Array(w*h);let x0=w,y0=h,x1=-1,y1=-1;
+  let cmax=1;if(M.mode==='color'){const ds=[];for(let k=0;k<w*h;k+=7){const q=k*4;ds.push(Math.abs(d[q]-M.bg[0])+Math.abs(d[q+1]-M.bg[1])+Math.abs(d[q+2]-M.bg[2]))}ds.sort((a,b)=>a-b);cmax=Math.max(120,ds[Math.floor(ds.length*0.98)])}
+  for(let k=0;k<w*h;k++){const q=k*4;cov[k]=M.mode==='alpha'?d[q+3]/255:(d[q+3]/255)*clamp((Math.abs(d[q]-M.bg[0])+Math.abs(d[q+1]-M.bg[1])+Math.abs(d[q+2]-M.bg[2]))/cmax)}
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,k=i*4;let f;
+    if(M.mode==='alpha')f=d[k+3]>127;else f=d[k+3]>127&&(Math.abs(d[k]-M.bg[0])+Math.abs(d[k+1]-M.bg[1])+Math.abs(d[k+2]-M.bg[2]))>90;
+    if(f){m[i]=1;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}
+  return {m,cov,w,h,bbox:x1<0?null:{x:x0,y:y0,w:x1-x0+1,h:y1-y0+1}}}
+async function rasterize(D){
+  const long=Math.max(D.baseW,D.baseH),s1=900/long;const c1=mkCanvas(Math.ceil(D.baseW*s1),Math.ceil(D.baseH*s1));
+  await D.draw(c1.getContext('2d'),s1);const M=detectMode(c1);const f1=fgMask(c1,M);if(!f1.bbox)throw new Error('빈 그림');
+  const TARGET=1100,b=f1.bbox,bl=Math.max(b.w,b.h);let s2=s1*TARGET/bl;s2=Math.min(s2,7000/long,Math.sqrt(9e7/(D.baseW*D.baseH)));
+  const r=s2/s1,mg=3,ox=(b.x-mg)*r,oy=(b.y-mg)*r;const c2=mkCanvas(Math.ceil((b.w+2*mg)*r),Math.ceil((b.h+2*mg)*r));
+  await D.draw(c2.getContext('2d'),s2,ox,oy);const f2=fgMask(c2,M);if(!f2.bbox)throw new Error('빈 그림');
+  const bb=f2.bbox,pad=Math.round(0.14*Math.max(bb.w,bb.h))+6,W=bb.w+2*pad,H=bb.h+2*pad,mb=new Uint8Array(W*H),cov=new Float32Array(W*H);
+  for(let y=-3;y<bb.h+3;y++)for(let x=-3;x<bb.w+3;x++){const sx=x+bb.x,sy=y+bb.y;if(sx<0||sy<0||sx>=f2.w||sy>=f2.h)continue;const k=(y+pad)*W+x+pad,q=sy*f2.w+sx;mb[k]=f2.m[q];cov[k]=f2.cov[q]}
+  return {mb,cov,W,H};
+}
+function blur3(m,W,H){const F=new Float32Array(W*H);for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){let s=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)s+=m[(y+j)*W+x+i];F[y*W+x]=s/9}return F}
+function trace(F,W,H){
+  const NH=W*H,nb1=new Int32Array(2*NH).fill(-1),nb2=new Int32Array(2*NH).fill(-1),iso=.5;
+  const link=(a,b)=>{if(nb1[a]<0)nb1[a]=b;else nb2[a]=b;if(nb1[b]<0)nb1[b]=a;else nb2[b]=a};
+  for(let j=0;j<H-1;j++)for(let i=0;i<W-1;i++){const p=j*W+i,tl=F[p],tr=F[p+1],br=F[p+W+1],bl=F[p+W];
+    const c=(tl>=iso?8:0)|(tr>=iso?4:0)|(br>=iso?2:0)|(bl>=iso?1:0);if(c===0||c===15)continue;
+    const e0=p,e1=NH+p+1,e2=p+W,e3=NH+p,ctr=(tl+tr+br+bl)/4>=iso;
+    switch(c){case 1:link(e3,e2);break;case 2:link(e2,e1);break;case 3:link(e3,e1);break;case 4:link(e0,e1);break;
+      case 5:if(ctr){link(e3,e0);link(e1,e2)}else{link(e3,e2);link(e0,e1)}break;case 6:link(e0,e2);break;case 7:link(e3,e0);break;
+      case 8:link(e3,e0);break;case 9:link(e0,e2);break;case 10:if(ctr){link(e0,e1);link(e3,e2)}else{link(e3,e0);link(e1,e2)}break;
+      case 11:link(e0,e1);break;case 12:link(e3,e1);break;case 13:link(e1,e2);break;case 14:link(e3,e2);break}}
+  const pos=id=>{if(id<NH){const j=(id/W)|0,i=id%W,a=F[id],b=F[id+1];return [i+(iso-a)/(b-a),j]}const q=id-NH,j=(q/W)|0,i=q%W,a=F[q],b=F[q+W];return [i,j+(iso-a)/(b-a)]};
+  const vis=new Uint8Array(2*NH),loops=[];
+  for(let s=0;s<2*NH;s++){if(nb1[s]<0||vis[s])continue;const pts=[];let prev=-1,cur=s;
+    for(;;){vis[cur]=1;pts.push(pos(cur));const nx=nb1[cur]!==prev?nb1[cur]:nb2[cur];if(nx<0||vis[nx])break;prev=cur;cur=nx}loops.push(pts)}
+  return loops;
+}
+
+/* =========================================================
+   3. corners + outline
+   ========================================================= */
+let G=null;
+function analyze(raw,mb,W,H,seed){
+  const inside=(x,y)=>{const i=Math.round(x),j=Math.round(y);return i>=0&&j>=0&&i<W&&j<H&&mb[j*W+i]===1};
+  const dense=[];
+  for(const l of raw){const c=[];for(const p of l){const q=c[c.length-1];if(!q||dist(p,q)>0.05)c.push(p)}
+    if(c.length<8||Math.abs(areaOf(c))<25)continue;
+    let v=0;for(let k=0;k<11;k++){const i=Math.floor(c.length*k/11),a=c[i],b=c[(i+1)%c.length],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);if(L<1e-6)continue;
+      v+=inside((a[0]+b[0])/2+dy/L*1.6,(a[1]+b[1])/2-dx/L*1.6)?1:-1}
+    if(v<0)c.reverse();dense.push(mkLoop(c))}       // orientation: material always on the "left" normal (dy,-dx)
+  if(!dense.length)throw new Error('도형을 찾지 못함');
+  let A=0,P=0;for(const L of dense){A+=areaOf(L.pts);P+=L.total}
+  const sw=Math.max(4,2*Math.abs(A)/P);               // mean stroke width = 2·area / perimeter
+  const R=mulberry(seed^0x51ed),loops=[];
+  dense.forEach((L,li)=>{
+    const r=clamp(sw*0.12,2.5,10),n=L.n,turn=new Float32Array(n),info=new Array(n);
+    for(let i=0;i<n;i++){const p=L.pts[i],b=at(L,L.cum[i]-r),f=at(L,L.cum[i]+r),d1=[p[0]-b.x,p[1]-b.y],d2=[f.x-p[0],f.y-p[1]];
+      const l1=Math.hypot(...d1),l2=Math.hypot(...d2);if(l1<1e-6||l2<1e-6)continue;
+      turn[i]=Math.acos(clamp((d1[0]*d2[0]+d1[1]*d2[1])/(l1*l2),-1,1));info[i]={d1:[d1[0]/l1,d1[1]/l1],d2:[d2[0]/l2,d2[1]/l2],convex:(d2[0]*d1[1]-d2[1]*d1[0])>0}}
+    const corners=[];
+    for(let i=0;i<n;i++){if(turn[i]<0.8||!info[i])continue;let ok=true;
+      for(let j=(i+1)%n,g=0;g<n&&ok;j=(j+1)%n,g++){const a=((L.cum[j]-L.cum[i])%L.total+L.total)%L.total;if(a>r)break;if(turn[j]>turn[i])ok=false}
+      for(let j=(i-1+n)%n,g=0;g<n&&ok;j=(j-1+n)%n,g++){const a=((L.cum[i]-L.cum[j])%L.total+L.total)%L.total;if(a>r)break;if(turn[j]>=turn[i])ok=false}
+      if(!ok)continue;const I=info[i],n1=[I.d1[1],-I.d1[0]],n2=[I.d2[1],-I.d2[0]];let bis=norm([n1[0]+n2[0],n1[1]+n2[1]]);
+      if(Math.hypot(n1[0]+n2[0],n1[1]+n2[1])<1e-3)bis=n1;
+      corners.push({i,convex:I.convex,alpha:I.convex?Math.PI-turn[i]:Math.PI+turn[i],bis,d1:I.d1,d2:I.d2})}
+    // the outline is the artwork's own contour, only thinned out (corners always kept)
+    const out=[],m=corners.length,eps=0.15;
+    if(m){const runs=corners.map((c,k)=>{let i1=corners[(k+1)%m].i;if(i1<=c.i)i1+=n;return {i0:c.i,i1,k}});
+      for(const run of runs){const rp=[];for(let i=run.i0;i<=run.i1;i++)rp.push(L.pts[i%n]);corners[run.k].pi=out.length;const s=rdp(rp,eps);for(let i=0;i<s.length-1;i++)out.push(s[i])}}
+    else{const h=n>>1,a=rdp(L.pts.slice(0,h+1),eps),b=rdp(L.pts.slice(h).concat([L.pts[0]]),eps);out.push(...a.slice(0,-1),...b.slice(0,-1))}
+    const PL=mkLoop(out);PL.corners=corners.map(c=>({...c,li,s:PL.cum[c.pi],pt:PL.pts[c.pi]}));
+    PL.corners.forEach(c=>{if(!c.convex&&!inside(c.pt[0]+c.bis[0]*2,c.pt[1]+c.bis[1]*2)&&inside(c.pt[0]-c.bis[0]*2,c.pt[1]-c.bis[1]*2))c.bis=[-c.bis[0],-c.bis[1]]});
+    loops.push(PL)});
+  // group loops into pieces: outer loops share one winding, holes the opposite
+  let big=0;loops.forEach((L,i)=>{if(Math.abs(areaOf(L.pts))>Math.abs(areaOf(loops[big].pts)))big=i});
+  const os=Math.sign(areaOf(loops[big].pts));loops.forEach(L=>{L.hole=Math.sign(areaOf(L.pts))!==os});
+  const base=loops.map((L,i)=>L.hole?null:{loops:[L.pts],src:i});
+  loops.forEach(L=>{if(!L.hole)return;let best=null,ba=Infinity;base.forEach(p=>{if(!p)return;const a=Math.abs(areaOf(p.loops[0]));if(a<ba&&pip(L.pts[0],p.loops[0])){ba=a;best=p}});if(best)best.loops.push(L.pts)});
+  return {W,H,mb,inside,sw,loops,base:base.filter(Boolean),seed};
+}
+
+/* exact euclidean distance transform (Felzenszwalb) — src[i]=1 marks a source; result in cells */
+function edt(src,gw,gh){const INF=1e20,D=new Float64Array(gw*gh);for(let i=0;i<D.length;i++)D[i]=src[i]?0:INF;
+  const n=Math.max(gw,gh),f=new Float64Array(n),d=new Float64Array(n),v=new Int32Array(n),z=new Float64Array(n+1);
+  const dt=len=>{let k=0;v[0]=0;z[0]=-INF;z[1]=INF;
+    for(let q=1;q<len;q++){let s=((f[q]+q*q)-(f[v[k]]+v[k]*v[k]))/(2*q-2*v[k]);while(s<=z[k]){k--;s=((f[q]+q*q)-(f[v[k]]+v[k]*v[k]))/(2*q-2*v[k])}k++;v[k]=q;z[k]=s;z[k+1]=INF}
+    k=0;for(let q=0;q<len;q++){while(z[k+1]<q)k++;d[q]=(q-v[k])*(q-v[k])+f[v[k]]}};
+  for(let x=0;x<gw;x++){for(let y=0;y<gh;y++)f[y]=D[y*gw+x];dt(gh);for(let y=0;y<gh;y++)D[y*gw+x]=d[y]}
+  for(let y=0;y<gh;y++){for(let x=0;x<gw;x++)f[x]=D[y*gw+x];dt(gw);for(let x=0;x<gw;x++)D[y*gw+x]=d[x]}
+  const out=new Float32Array(gw*gh);for(let i=0;i<out.length;i++)out[i]=Math.sqrt(D[i]);return out}
+/* distance measured inside the material only (stress can't be relieved across empty space) — Dijkstra on 8-neighbours */
+// geodesic distance inside the material (8-neighbour Dijkstra, typed binary heap)
+function geoRun(D,seeds,mat,gw,gh){let cap=4096,hd=new Float32Array(cap),hi=new Int32Array(cap),n=0;
+  const push=(i,d)=>{if(n>=cap){cap*=2;const a=new Float32Array(cap),b=new Int32Array(cap);a.set(hd);b.set(hi);hd=a;hi=b}let k=n++;while(k){const p=(k-1)>>1;if(hd[p]<=d)break;hd[k]=hd[p];hi[k]=hi[p];k=p}hd[k]=d;hi[k]=i};
+  for(const i of seeds)push(i,D[i]);const S2=Math.SQRT2;
+  while(n){const d=hd[0],i=hi[0];n--;if(n){const ld=hd[n],li=hi[n];let k=0;for(;;){const l=2*k+1;if(l>=n)break;let m=l;if(l+1<n&&hd[l+1]<hd[l])m=l+1;if(hd[m]>=ld)break;hd[k]=hd[m];hi[k]=hi[m];k=m}hd[k]=ld;hi[k]=li}
+    if(d>D[i])continue;const x=i%gw,y=(i/gw)|0;
+    for(let dy=-1;dy<=1;dy++){const Y=y+dy;if(Y<0||Y>=gh)continue;for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const X=x+dx;if(X<0||X>=gw)continue;const j=Y*gw+X;if(!mat[j])continue;const nd=d+(dx&&dy?S2:1);if(nd<D[j]){D[j]=nd;push(j,nd)}}}}
+  return D}
+function geoDist(src,mat,gw,gh){const N=gw*gh,D=new Float32Array(N).fill(1e9),seeds=[];for(let i=0;i<N;i++)if(src[i]){D[i]=0;seeds.push(i)}return geoRun(D,seeds,mat,gw,gh)}
+// new sources only lower the distance: relax from them alone instead of starting over
+function geoAdd(D,cells,mat,gw,gh){const seeds=[];for(const i of cells)if(mat[i]&&D[i]>0){D[i]=0;seeds.push(i)}return geoRun(D,seeds,mat,gw,gh)}
+
+/* =========================================================
+   4. ageing recipe — a shrinking vinyl film glued to a wall (static, deterministic per file)
+   The film wants to shrink; the glue holds it. Tension builds with distance from any free edge
+   (shear-lag), so wide areas carry the most stress and narrow strokes the least. A crack relieves
+   the stress around it, so the next one forms elsewhere — first in the middle of a long stroke,
+   then in the halves. Re-entrant corners concentrate stress and crack early. Each crack runs
+   perpendicular to the strongest tension, i.e. straight across a stroke, and meets an earlier
+   crack or edge at a right angle. Weak spots (flaws) are random but fixed per file.
+   ========================================================= */
+function genFeatures(){
+  const {sw,loops,W,H,inside}=G,R=mulberry(G.seed^0x9a11),grid=new SegGrid(W,H,14);
+  loops.forEach((L,li)=>{for(let i=0;i<L.n;i++){const a=L.pts[i],b=L.pts[(i+1)%L.n],l=dist(a,b)||1;grid.add({ax:a[0],ay:a[1],bx:b[0],by:b[1],type:'edge',li,tx:(b[0]-a[0])/l,ty:(b[1]-a[1])/l})}});
+  const cracks=[],chips=[],flaps=[],seams=[];
+  const addLine=(pts,type)=>{for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];grid.add({ax:a[0],ay:a[1],bx:b[0],by:b[1],type})}};
+  const arcBetween=(L,a,b)=>{const d=((b-a)%L.total+L.total)%L.total;return d<1e-6?L.total:d};
+  function mkCrack(pts,o){const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+dist(pts[i-1],pts[i]));return {pts,cum,len:cum[cum.length-1],seed:(R()*1e9)|0,...o}}
+
+  // stress grid
+  const cs=Math.max(1.5,sw/8),gw=Math.ceil(W/cs),gh=Math.ceil(H/cs),N=gw*gh,mat=new Uint8Array(N),out=new Uint8Array(N);
+  for(let j=0;j<gh;j++)for(let i=0;i<gw;i++){const k=j*gw+i;mat[k]=inside((i+.5)*cs,(j+.5)*cs)?1:0;out[k]=1-mat[k]}
+  const dE=edt(out,gw,gh),tips=new Uint8Array(N),crk=new Uint8Array(N);
+  const cell=p=>{const i=Math.floor(p[0]/cs),j=Math.floor(p[1]/cs);return i>=0&&j>=0&&i<gw&&j<gh?j*gw+i:-1};
+  const fresh=[],markLine=pts=>{for(let k=0;k<pts.length-1;k++){const a=pts[k],b=pts[k+1],n=Math.ceil(dist(a,b)/(cs*0.4))+1;for(let s=0;s<=n;s++){const c=cell([a[0]+(b[0]-a[0])*s/n,a[1]+(b[1]-a[1])*s/n]);if(c>=0&&!crk[c]){crk[c]=1;fresh.push(c)}}}};
+  const samp=(F,x,y)=>{x=x/cs-0.5;y=y/cs-0.5;const i=clamp(Math.floor(x),0,gw-2),j=clamp(Math.floor(y),0,gh-2),fx=clamp(x-i),fy=clamp(y-j),k=j*gw+i;
+    return (F[k]*(1-fx)+F[k+1]*fx)*(1-fy)+(F[k+gw]*(1-fx)+F[k+gw+1]*fx)*fy};
+  // stroke tips (sharp convex corners) are free ends: tension along the stroke is relieved there
+  loops.forEach(L=>L.corners.forEach(c=>{if(c.convex&&c.alpha<2.3){const k=cell([c.pt[0]+c.bis[0]*cs,c.pt[1]+c.bis[1]*cs]);if(k>=0&&mat[k])tips[k]=1}}));
+  let dF,dS;
+  const refresh=()=>{const b=new Uint8Array(N);for(let i=0;i<N;i++)b[i]=out[i]||crk[i];
+    if(!dF){const a=new Uint8Array(N);for(let i=0;i<N;i++)a[i]=(tips[i]||crk[i])&&mat[i]?1:0;dF=geoDist(a,mat,gw,gh)}else geoAdd(dF,fresh,mat,gw,gh);fresh.length=0;dS=edt(b,gw,gh)};
+  const lw=0.35*sw/cs,lr=1.6*sw/cs;
+  const stress=(x,y)=>(1-Math.exp(-samp(dE,x,y)/lw))*(1-Math.exp(-Math.min(samp(dF,x,y),1e6)/lr));
+  // tension runs along the free surface, so a crack runs along ∇(distance to the nearest free surface)
+  const grad=(x,y)=>{const gx=samp(dS,x+cs,y)-samp(dS,x-cs,y),gy=samp(dS,x,y+cs)-samp(dS,x,y-cs),l=Math.hypot(gx,gy);return l>0.5?[gx/l,gy/l]:null};
+
+  // candidate initiation sites, each with a fixed random flaw strength (Weibull, m≈6)
+  const weib=()=>Math.pow(-Math.log(1-R()*0.999),1/6),cands=[],gsp=sw/3;
+  for(let y=gsp/2;y<H;y+=gsp)for(let x=gsp/2;x<W;x+=gsp){const p=[x+(R()-.5)*gsp*0.8,y+(R()-.5)*gsp*0.8];if(inside(p[0],p[1])&&samp(dE,p[0],p[1])*cs>sw*0.12)cands.push({kind:'in',p,Kt:1,f:weib()})}
+  for(const L of loops)for(const c of L.corners){if(c.convex)continue;const sharp=clamp((c.alpha-Math.PI*1.05)/(Math.PI*0.6));
+    const p=[c.pt[0]+c.bis[0]*sw*0.4,c.pt[1]+c.bis[1]*sw*0.4];if(!inside(p[0],p[1]))continue;cands.push({kind:'corner',c,p,Kt:1.25+1.6*sharp,f:weib()})}
+
+  const step=Math.max(1.3,sw*0.055);
+  // a crack meets a free (traction-free) edge square on: over its last ~0.3 stroke widths it turns onto the edge normal
+  // (for a re-entrant corner, its bisector). Met obliquely, the gap's acute side leaves a sliver along the edge that ends in a square step.
+  const square=(pts,n)=>{const Ls=sw*0.3,e=pts[0],out=[e];let acc=0;
+    for(let i=1;i<pts.length;i++){acc+=dist(pts[i-1],pts[i]);if(acc>=Ls){for(let j=i;j<pts.length;j++)out.push(pts[j]);return out}
+      const w=smooth(acc/Ls),q=[e[0]+n[0]*acc,e[1]+n[1]*acc],p=[q[0]+(pts[i][0]-q[0])*w,q[1]+(pts[i][1]-q[1])*w];if(!inside(p[0],p[1]))return pts;out.push(p)}
+    return out};
+  // how far past its mouth the cut must run before its widest opening (flared) is clear of the sheet on both sides.
+  // A cut that stops short, where the edge runs off at a shallow angle (a tongue of background with one flat side), leaves a step there.
+  // (in a narrow counter it never clears: then the plain short run, since a longer one would reach across into the far side)
+  const extOut=(p,d)=>{const hw=sw*0.1,n=[-d[1],d[0]],e0=Math.max(2,sw*0.06);for(let e=e0;e<sw*0.3;e+=0.5){const q=[p[0]-d[0]*e,p[1]-d[1]*e];
+      if(inside(q[0],q[1]))return e0;if(!inside(q[0]+n[0]*hw,q[1]+n[1]*hw)&&!inside(q[0]-n[0]*hw,q[1]-n[1]*hw))return Math.min(e+1,sw*0.3)}return e0};
+  const inN=(seg,pts)=>{if(!seg||seg.type!=='edge'||pts.length<2)return null;let n=[-seg.ty,seg.tx];const v=[pts[1][0]-pts[0][0],pts[1][1]-pts[0][1]];if(n[0]*v[0]+n[1]*v[1]<0)n=[-n[0],-n[1]];return n};
+  const march=(start,h,maxLen)=>{let p=start,len=0;const pts=[start];
+    while(len<maxLen){const g=grad(p[0],p[1]);if(g){const s=Math.sign(g[0]*h[0]+g[1]*h[1])||1;h=norm([h[0]+(g[0]*s-h[0])*0.3+(R()-.5)*0.18,h[1]+(g[1]*s-h[1])*0.3+(R()-.5)*0.18])}
+      else h=norm(rot(h,(R()-.5)*0.15));
+      const q=[p[0]+h[0]*step,p[1]+h[1]*step],hh=grid.hit(p,q,start,0.9);if(hh){pts.push(hh.pt);return {pts,hit:hh.seg,dir:h}}pts.push(q);p=q;len+=step}
+    return {pts,hit:null,dir:h}};
+  const mkChip=(P,tan,inw,onset)=>{const c1=sw*(0.08+R()*0.18),c2=sw*(0.08+R()*0.18),c3=sw*(0.1+R()*0.2),o=sw*0.12;
+    const a=[P[0]+tan[0]*c1,P[1]+tan[1]*c1],b=[P[0]-tan[0]*c2,P[1]-tan[1]*c2],d=[P[0]+inw[0]*c3,P[1]+inw[1]*c3];
+    const j=(p,q)=>[(p[0]+q[0])/2+(R()-.5)*0.4*c3,(p[1]+q[1])/2+(R()-.5)*0.4*c3];
+    const line=[[a[0]-inw[0]*o,a[1]-inw[1]*o],a,j(a,d),d,j(d,b),b,[b[0]-inw[0]*o,b[1]-inw[1]*o]];chips.push({line,poly:line,onset,P})};
+
+  // load grows with age; the site whose stress/strength ratio is highest fails next
+  const T0=0.1,P=1.6;let r0=0,tPrev=0;refresh();
+  for(let it=0;it<120;it++){let best=null,br=0;for(const c of cands){if(c.used)continue;const r=stress(c.p[0],c.p[1])*c.Kt/c.f;if(r>br){br=r;best=c}}
+    if(!best||br<=0)break;if(!r0)r0=br;const onset=Math.max(tPrev,T0*Math.pow(r0/br,P));if(onset>0.97)break;best.used=true;
+    let pts,dir,endDir,hitEnd,mouthHit,endSeg=null,fromCrack=false;
+    if(best.kind==='corner'){const c=best.c,res=march(c.pt,c.bis,3*sw);pts=res.pts;dir=c.bis;endDir=res.dir;hitEnd=!!res.hit;endSeg=res.hit;mouthHit={type:'edge'}}
+    else{const g=grad(best.p[0],best.p[1])||rot([1,0],R()*Math.PI*2),A=march(best.p,g,3*sw),B=march(best.p,[-g[0],-g[1]],3*sw);
+      // the crack mouth is the end that reaches the letter's edge (else an earlier crack)
+      let first=A,second=B;if(!(A.hit&&A.hit.type==='edge')&&B.hit&&B.hit.type==='edge'){first=B;second=A}
+      if(!first.hit){[first,second]=[second,first]}
+      pts=first.pts.slice().reverse().concat(second.pts.slice(1));hitEnd=!!second.hit&&!!first.hit;endDir=second.dir;endSeg=second.hit;
+      fromCrack=!(first.hit&&first.hit.type==='edge');mouthHit=first.hit;dir=norm([pts[1][0]-pts[0][0],pts[1][1]-pts[0][1]])}
+    // a crack that curls round and comes back out of the same edge close to where it went in would cut out a U-shaped plug:
+    // tension that turned that far has been relieved, so it stalls at its far point instead
+    if(hitEnd){let L0=0;for(let i=1;i<pts.length;i++)L0+=dist(pts[i-1],pts[i]);if(dist(pts[0],pts[pts.length-1])<0.6*L0){let bi=1,bd=0;pts.forEach((p,i)=>{const d=dist(p,pts[0]);if(d>bd){bd=d;bi=i}});pts=pts.slice(0,Math.max(2,bi+1));hitEnd=false}}
+    // an end that leaves the sheet just beside a re-entrant corner (the tip of a background tongue) leaves through that tip:
+    // stress peaks right at it, and a gap opening off to one side of the tip reads as a square step on one shoulder only
+    if(hitEnd&&endSeg){const r=pts.slice().reverse(),n=inN(endSeg,r);if(n){pts=square(r,n).reverse();endDir=[-n[0],-n[1]]}}
+    if(best.kind==='corner')pts=square(pts,best.c.bis);
+    else if(!fromCrack){const n=inN(mouthHit,pts);if(n){pts=square(pts,n);dir=n}}
+    let L=0;for(let i=1;i<pts.length;i++)L+=dist(pts[i-1],pts[i]);if(L<sw*0.25||!mouthHit)continue;
+    tPrev=onset;const grow=0.06+R()*0.1;
+    const k=mkCrack(pts,{onset,grow,maxW:sw*(0.035+0.035*Math.pow(R(),1.3)),dir,endDir,hitEnd,fromCrack,site:best.kind==='corner'?best.c.pt:best.p,corner:best.kind==='corner',ext:Math.max(fromCrack?0:extOut(pts[0],dir),hitEnd?extOut(pts[pts.length-1],[-endDir[0],-endDir[1]]):0)||undefined});cracks.push(k);addLine(pts,'crack');markLine(pts);
+    const e=pts[pts.length-1];// a crack that runs into the edge often knocks a chip out there
+    if(hitEnd&&R()<0.4){const hs=grid.hit(pts[pts.length-2],[e[0]+endDir[0]*2,e[1]+endDir[1]*2],null,0,'edge');if(hs)mkChip(e,[hs.seg.tx,hs.seg.ty],[-endDir[0],-endDir[1]],onset+grow+0.1+R()*0.35)}
+    refresh()}
+  // anchor every edge crack on the actual outline: its mouth must start just outside the sheet
+  const inB=p=>G.base.some(pc=>inPiece(p,pc));
+  for(let i=cracks.length-1;i>=0;i--){const k=cracks[i];if(k.fromCrack)continue;const p0=k.pts[0],d=k.dir;
+    if(inB(p0)){let o=null;for(let e=1;e<=sw*0.6;e+=1){const q=[p0[0]-d[0]*e,p0[1]-d[1]*e];if(!inB(q)){o=q;break}}
+      if(!o){cracks.splice(i,1);continue}const pts=[o,...k.pts],cum=[0];for(let j=1;j<pts.length;j++)cum.push(cum[j-1]+dist(pts[j-1],pts[j]));Object.assign(k,{pts,cum,len:cum[cum.length-1]})}}
+  // forks: near the edge a running crack often splits (stress at its tip is shared by two paths), and a tip that stalls inside
+  // the sheet fans into short hairlines. Each branch starts on its parent's line, later than the parent, finer, and runs on its own.
+  {const R2=mulberry(G.seed^0x5b7a),base=cracks.slice();
+    const ptAt=(k,s)=>{let i=1;while(i<k.pts.length-1&&k.cum[i]<s)i++;const a=k.pts[i-1],b=k.pts[i],f=clamp((s-k.cum[i-1])/((k.cum[i]-k.cum[i-1])||1));return {p:[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f],d:norm([b[0]-a[0],b[1]-a[1]])}};
+    const bmarch=(start,h,maxLen)=>{let p=start,len=0;const pts=[start],st=Math.max(1.2,sw*0.04),bend=(R2()-.5)*0.08;
+      while(len<maxLen){h=norm(rot(h,bend+(R2()-.5)*0.22));const q=[p[0]+h[0]*st,p[1]+h[1]*st],hh=grid.hit(p,q,start,2.5);
+        if(hh){if(hh.seg.type==='edge'){const back=Math.max(3,sw*0.08);pts.push([hh.pt[0]-h[0]*back,hh.pt[1]-h[1]*back]);return {pts,edge:true,dir:h}}// a fork tapers to a hair just short of the edge: it never frees a sliver (that would be a one-frame event)// ran into another crack: stop short of it
+          pts.pop();if(pts.length>2)pts.pop();return {pts,edge:false,dir:h}}
+        pts.push(q);p=q;len+=st}return {pts,edge:false,dir:h}};
+    const branch=(k,s,h,maxLen,delay)=>{const at0=ptAt(k,s),r=bmarch(at0.p,h,maxLen);if(r.pts.length<3)return;const pts=r.pts,cum=[0];for(let j=1;j<pts.length;j++)cum.push(cum[j-1]+dist(pts[j-1],pts[j]));
+      if(cum[cum.length-1]<sw*0.22)return;const onset=k.onset+k.grow+delay;if(onset>0.95)return;
+      cracks.push({pts,cum,len:cum[cum.length-1],seed:(R2()*1e9)|0,onset,grow:0.04+R2()*0.06,maxW:k.maxW*(0.3+0.35*R2()),dir:h,endDir:r.dir,hitEnd:false,toEdge:r.edge,fromCrack:true,branch:true,ext:0.3,site:at0.p});addLine(pts,'crack')};
+    const ang=()=>(R2()<.5?-1:1)*(0.4+0.4*R2());
+    for(const k of base){
+      // fork near the far edge: a Y opening onto the edge
+      if(k.hitEnd&&R2()<0.65){const d=Math.min(k.len*0.4,sw*(0.25+0.4*R2())),q=ptAt(k,k.len-d);branch(k,k.len-d,rot(q.d,ang()),d*2.5,0.04+R2()*0.3)}
+      // fork near the mouth, opening back onto the edge it started from
+      if(!k.fromCrack&&R2()<0.45){const d=Math.min(k.len*0.35,sw*(0.2+0.35*R2())),q=ptAt(k,d);branch(k,d,rot([-q.d[0],-q.d[1]],ang()),d*2.5,0.06+R2()*0.3)}
+      // a tip that stalled inside the sheet fans out into one or two short hairlines
+      if(!k.hitEnd&&R2()<0.6){const d=Math.min(k.len*0.25,sw*0.12),q=ptAt(k,k.len-d),a1=ang();branch(k,k.len-d,rot(q.d,a1),sw*(0.25+0.4*R2()),0.05+R2()*0.25);
+        if(R2()<0.5)branch(k,k.len-d*0.6,rot(q.d,-a1*(0.8+0.4*R2())),sw*(0.2+0.3*R2()),0.08+R2()*0.25)}}}
+  // where along each crack it started: it gapes widest there and narrows away from it
+  for(const k of cracks){let bi=0,bd=Infinity;k.pts.forEach((p,i)=>{const d=dist(p,k.site);if(d<bd){bd=d;bi=i}});k.s0=k.cum[bi]}
+  cracks.sort((a,b)=>a.onset-b.onset);
+
+  // RULE C — convex corners lift first: sharper = earlier & bigger; the flap is cut off along fold A–B and curls inward
+  const okLine=(a,b)=>{for(let k=1;k<6;k++){const f=k/6;if(!inside(a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f))return false}return true};
+  loops.forEach((L,li)=>{const cs=L.corners,m=cs.length;
+    cs.forEach((c,k)=>{if(!c.convex||c.alpha>2.7)return;const s=clamp((2.7-c.alpha)/2.0);
+      const prevArc=m>1?arcBetween(L,cs[(k-1+m)%m].s,c.s):L.total,nextArc=m>1?arcBetween(L,c.s,cs[(k+1)%m].s):L.total;
+      const base=sw*(0.4+1.1*s)*(0.7+0.6*R());let L1,L2;
+      if(R()<.5){L1=base*(1+1.6*R());L2=base*(0.5+0.5*R())}else{L2=base*(1+1.6*R());L1=base*(0.5+0.5*R())}
+      L1=Math.min(L1,0.42*prevArc,1.4*sw);L2=Math.min(L2,0.42*nextArc,1.4*sw);
+      let ok=false;for(let tr=0;tr<5;tr++){const a=at(L,c.s-L1),b=at(L,c.s+L2);if(okLine([a.x,a.y],[b.x,b.y])){ok=true;break}L1*=.75;L2*=.75}
+      if(!ok||L1<1||L2<1)return;const onset=0.05+(1-s)*0.42+R()*0.15,grow=0.3+R()*0.25;
+      flaps.push({kind:'corner',li,s:c.s,L1,L2,pin:[c.pt[0]+c.bis[0]*sw*0.08,c.pt[1]+c.bis[1]*sw*0.08],onset,grow,
+        maxTheta:Math.PI*(0.45+1.0*R())*(0.6+0.4*s),tearT:R()<0.2+0.45*s?onset+grow*0.7+0.08+R()*0.45:Infinity,seed:(R()*1e9)|0})});
+    // RULE D — the letter edge: thin wedge-shaped strips peel from one end along long edges and curves (later than corners)
+    const runs=m?cs.map((c,k)=>({s0:c.s,len:arcBetween(L,c.s,cs[(k+1)%m].s)})):[{s0:0,len:L.total}];
+    for(const r of runs){let s=sw*(1+R()*2);while(s<r.len-sw){const half=sw*(0.4+0.8*R())*0.5+sw*0.3;
+        if(s-half>0.3*sw&&s+half<r.len-0.3*sw&&R()<0.35){const p=at(L,r.s0+s),n=[p.dy,-p.dx],h=sw*(0.12+0.18*R());
+          const a=at(L,r.s0+s-half),b=at(L,r.s0+s+half),ta=R()<.5,hA=ta?h:h*0.04,hB=ta?h*0.04:h;const FA=[a.x+n[0]*hA,a.y+n[1]*hA],FB=[b.x+n[0]*hB,b.y+n[1]*hB];
+          if(okLine(FA,FB)&&inside(FA[0],FA[1])&&inside(FB[0],FB[1])){const onset=0.3+R()*0.55;
+            if(G.edgePeel)flaps.push({kind:'edge',li,s:r.s0+s,L1:half,L2:half,h,hA,hB,n,pin:[p.x+n[0]*h*0.5,p.y+n[1]*h*0.5],onset,grow:0.3+R()*0.2,
+              maxTheta:Math.PI*(0.5+0.6*R()),tearT:R()<0.15?onset+0.35+R()*0.3:Infinity,seed:(R()*1e9)|0})}}
+        s+=sw*(2.5+R()*2.5)}}});
+  Object.assign(G,{seams,cracks,chips,flaps});
+}
+
+/* =========================================================
+   5. vector cutting kernel — every crack, joint, tear, chip and flap is a polyline cut through the pieces
+   ========================================================= */
+function bboxOf(pts){let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const p of pts){if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1]}return [x0,y0,x1,y1]}
+function pieceBox(pc){return pc.bb||(pc.bb=bboxOf(pc.loops[0]))}
+const boxHit=(a,b)=>a[0]<=b[2]&&b[0]<=a[2]&&a[1]<=b[3]&&b[1]<=a[3];
+function inPiece(pt,pc){if(!pip(pt,pc.loops[0]))return false;for(let i=1;i<pc.loops.length;i++)if(pip(pt,pc.loops[i]))return false;return true}
+function hitsOf(C,loops){const H=[];
+  for(let li=0;li<loops.length;li++){const L=loops[li],n=L.length;
+    for(let k=0;k<C.length-1;k++){const p=C[k],q=C[k+1],mnx=Math.min(p[0],q[0]),mxx=Math.max(p[0],q[0]),mny=Math.min(p[1],q[1]),mxy=Math.max(p[1],q[1]),rx=q[0]-p[0],ry=q[1]-p[1];
+      for(let i=0;i<n;i++){const a=L[i],b=L[i+1===n?0:i+1];
+        if((a[0]>mxx&&b[0]>mxx)||(a[0]<mnx&&b[0]<mnx)||(a[1]>mxy&&b[1]>mxy)||(a[1]<mny&&b[1]<mny))continue;
+        const sx=b[0]-a[0],sy=b[1]-a[1],den=rx*sy-ry*sx;if(Math.abs(den)<1e-12)continue;const qx=a[0]-p[0],qy=a[1]-p[1];
+        const t=(qx*sy-qy*sx)/den,u=(qx*ry-qy*rx)/den;if(t<0||t>=1||u<0||u>=1)continue;H.push({s:k+t,li,i,u,pt:[p[0]+rx*t,p[1]+ry*t]})}}}
+  return H.sort((a,b)=>a.s-b.s)}
+function cutPath(C,h0,h1){const out=[h0.pt];for(let k=Math.floor(h0.s)+1;k<=Math.floor(h1.s);k++)out.push(C[k]);out.push(h1.pt);return out}
+function arc(L,a,b){const n=L.length,out=[a.pt];if(b.i===a.i&&b.u>a.u){out.push(b.pt);return out}
+  let k=(a.i+1)%n;for(let g=0;g<=n;g++){out.push(L[k]);if(k===b.i)break;k=(k+1)%n}out.push(b.pt);return out}
+function firstPair(pc,C,skip){if(!boxHit(pieceBox(pc),bboxOf(C)))return {type:'none'};const H=hitsOf(C,pc.loops);
+  if(!H.length)return {type:'none'};if(inPiece(C[0],pc)){if(!skip||H.length<3)return {type:'none'};H.shift()}if(H.length===1)return {type:'tip',h0:H[0]};
+  return {type:H[0].li===H[1].li?'split':'merge',h0:H[0],h1:H[1],n:H.length}}
+// a cut line that dips out through a ragged notch and back in crosses the outline 4, 6… times: cut at every crossing pair, and
+// label each resulting sheet by the side of the line it lies on (p1 of applySplit is always the same side, the loops share one winding)
+function subPath(C,s0,s1){const P=s=>{const k=Math.min(C.length-2,Math.max(0,Math.floor(s))),f=s-k;return [C[k][0]+(C[k+1][0]-C[k][0])*f,C[k][1]+(C[k+1][1]-C[k][1])*f]};
+  const out=[P(s0)];for(let k=Math.floor(s0)+1;k<=Math.floor(s1)&&k<C.length;k++)out.push(C[k]);out.push(P(s1));return out}
+// a split must partition the sheet: the two halves add up to the whole (a cut through a vertex can return the whole loop twice)
+const splitOk=(pc,a,b)=>{const A=absA(pc),s=absA(a)+absA(b);return absA(a)>0.01&&absA(b)>0.01&&Math.abs(s-A)<=Math.max(1,A*0.01)};
+function splitAll(pc,C){if(inPiece(C[0],pc)||inPiece(C[C.length-1],pc))return null;let H=hitsOf(C,pc.loops);
+  // a lip grazing a vertex registers twice at the same spot: drop the pair (touch-and-go), keeping parity
+  const D=[];for(let i=0;i<H.length;i++){if(i+1<H.length&&H[i+1].s-H[i].s<1e-6){i++;continue}D.push(H[i])}if(D.length%2===0)H=D;
+  if(H.length<2||H.length%2||H.some(h=>h.li!==0))return null;
+  let items=[{pc,side:0}];
+  for(let j=0;j<H.length;j+=2){const h0=H[j],h1=H[j+1];let done=false;
+    // step just past each crossing, but never as far as the neighbouring crossing (ragged edges put them a fraction of a pixel apart)
+    const sl=s=>{const k=Math.min(C.length-2,Math.max(0,Math.floor(s)));return dist(C[k],C[k+1])||1};
+    const d0=Math.min(0.75/sl(h0.s),(h0.s-(j?H[j-1].s:-1))/2),d1=Math.min(0.75/sl(h1.s),((j+2<H.length?H[j+2].s:C.length)-h1.s)/2),sub=subPath(C,h0.s-d0,h1.s+d1);
+    for(let k=0;k<items.length&&!done;k++){const it=items[k],pr=firstPair(it.pc,sub);if(pr.type!=='split'||pr.h0.li!==0)continue;const s=applySplit(it.pc,sub,pr);if(!s.R||!splitOk(it.pc,s.L,s.R))continue;
+      items.splice(k,1,{pc:s.L,side:1},{pc:s.R,side:-1});done=true}
+    if(!done&&dist(h0.pt,h1.pt)>1.5)return null}// a sub-pixel nick of the edge that won't cut cleanly is just left on
+  return items}
+function applySplit(pc,C,pr){
+  const L0=pc.loops[pr.h0.li],cp=cutPath(C,pr.h0,pr.h1);
+  const p1=arc(L0,pr.h1,pr.h0).concat(cp.slice(1,-1)),p2=arc(L0,pr.h0,pr.h1).concat(cp.slice().reverse().slice(1,-1));
+  if(pr.h0.li!==0){// cut from a hole back to the same hole: the piece stays whole, the hole is reshaped
+    const keep=Math.abs(areaOf(p1))>Math.abs(areaOf(p2))?p1:p2;const loops=pc.loops.slice();loops[pr.h0.li]=keep;return {L:{loops,tf:pc.tf},R:null}}
+  const A={loops:[p1],tf:pc.tf},B={loops:[p2],tf:pc.tf};
+  pc.loops.forEach((h,j)=>{if(j===0)return;(pip(h[0],p1)?A:B).loops.push(h)});return {L:A,R:B}}
+function offsetLine(C,w,sg){// w: number or per-vertex array; sg +1 = left (material-side convention), -1 = right
+  return C.map((p,i)=>{const a=C[Math.max(0,i-1)],b=C[Math.min(C.length-1,i+1)],d=norm([b[0]-a[0],b[1]-a[1]]),ww=(typeof w==='number'?w:w[i])/2*sg;return [p[0]+d[1]*ww,p[1]-d[0]*ww]})}
+function extendEnds(C,e0,e1){const n=C.length;if(n<2)return C;const d0=norm([C[0][0]-C[1][0],C[0][1]-C[1][1]]),d1=norm([C[n-1][0]-C[n-2][0],C[n-1][1]-C[n-2][1]]);
+  return [[C[0][0]+d0[0]*e0,C[0][1]+d0[1]*e0],...C,[C[n-1][0]+d1[0]*e1,C[n-1][1]+d1[1]*e1]]}
+// the same, but an end never runs on into the sheet again: across a narrow counter it would reach the next stroke of the same piece,
+// and clearEnds would then drag it right through that stroke
+function extendOut(C,e0,e1,pc){const n=C.length;if(n<2)return C;const d0=norm([C[0][0]-C[1][0],C[0][1]-C[1][1]]),d1=norm([C[n-1][0]-C[n-2][0],C[n-1][1]-C[n-2][1]]);
+  const go=(p,d,e)=>{if(inPiece(p,pc))return [p[0]+d[0]*e,p[1]+d[1]*e];let last=p;for(let x=Math.min(1,e);;x=Math.min(x+1,e)){const q=[p[0]+d[0]*x,p[1]+d[1]*x];if(inPiece(q,pc))return last;last=q;if(x>=e)return last}};
+  return [go(C[0],d0,e0),...C,go(C[n-1],d1,e1)]}
+const endW=(w,i)=>typeof w==='number'?w:w[i];
+// slide a cut line's free ends outward until they clear this sheet (oblique edges would otherwise swallow them)
+function clearEnds(C,pc){const n=C.length;if(n<2)return C;const out=(p,q)=>{const d=norm([p[0]-q[0],p[1]-q[1]]);let r=p;for(let e=1.5;e<G.sw&&inPiece(r,pc);e+=1.5)r=[p[0]+d[0]*e,p[1]+d[1]*e];return r};
+  // a lip running alongside the edge (a joint leaving a counter at a slant) can't get out straight ahead: step out sideways to the nearest gap instead
+  const side=(p,q)=>{if(!inPiece(p,pc))return null;const d=norm([p[0]-q[0],p[1]-q[1]]);for(let e=1;e<G.sw*0.3;e+=1)for(let a=0;a<=Math.PI;a+=Math.PI/8)for(const sg of a?[1,-1]:[1]){const v=rot(d,a*sg),r=[p[0]+v[0]*e,p[1]+v[1]*e];if(!inPiece(r,pc))return r}return null};
+  let c=C.slice();c[0]=out(C[0],C[1]);c[n-1]=out(C[n-1],C[n-2]);
+  const s0=inPiece(c[0],pc)&&side(C[0],C[1]),s1=inPiece(c[n-1],pc)&&side(C[n-1],C[n-2]);
+  if(s0){c[0]=C[0];c=[s0,...c]}if(s1){c[c.length-1]=C[n-1];c.push(s1)}return c}
+const netA=ps=>{let a=0;for(const pc of ps){a+=Math.abs(areaOf(pc.loops[0]));for(let i=1;i<pc.loops.length;i++)a-=Math.abs(areaOf(pc.loops[i]))}return a};
+function bandArea(C,w){let a=0;for(let i=0;i<C.length-1;i++)a+=dist(C[i],C[i+1])*(endW(w,i)+endW(w,i+1))/2;return a}
+// a cut is accepted only if the material it removes is about the size of the cut itself: never a gain, never a lost half-letter
+function sane(pc,res,maxLoss){if(!res)return null;const loss=netA([pc])-netA(res);return loss>-1&&loss<=maxLoss?res:null}
+function gapCut(pc,C,w){const maxLoss=2*bandArea(C,w)+G.sw*G.sw*0.04;
+  for(let v=0;v<3;v++){const r=sane(pc,gapCut1(pc,C,w,v),maxLoss);if(r)return r}return null}
+function gapCut1(pc,C,w,v){const n=C.length,E=G.sw*0.08,e0=E+endW(w,0),e1=E+endW(w,n-1);
+  let CL=extendOut(offsetLine(C,w,1),e0,e1,pc),CR=extendOut(offsetLine(C,w,-1),e0,e1,pc);if(v>0){CL=clearEnds(CL,pc);CR=clearEnds(CR,pc)}
+  const a=firstPair(pc,CL,v>1),b=firstPair(pc,CR,v>1);
+  if(a.type==='split'&&b.type==='split'&&a.h0.li===0&&b.h0.li===0){const sa=applySplit(pc,CL,a),sb=applySplit(pc,CR,b);
+    if(sa.R&&sb.R&&sane(pc,[sa.L,sb.R],2*bandArea(C,w)+G.sw*G.sw*0.04))return [sa.L,sb.R];
+    if(a.n>=4||b.n>=4){const A=splitAll(pc,CL),B=splitAll(pc,CR);if(A&&B)return [...A.filter(x=>x.side>0),...B.filter(x=>x.side<0)].map(x=>x.pc)}}
+  if(a.type==='merge'&&b.type==='merge'&&a.h0.li===b.h0.li&&a.h1.li===b.h1.li){
+    const A=pc.loops[a.h0.li],B=pc.loops[a.h1.li],cl=cutPath(CL,a.h0,a.h1),cr=cutPath(CR,b.h0,b.h1);
+    const loop=arc(A,b.h0,a.h0).concat(cl.slice(1),arc(B,a.h1,b.h1).slice(1),cr.slice().reverse().slice(1,-1));
+    const rest=pc.loops.filter((_,j)=>j!==a.h0.li&&j!==a.h1.li);
+    return [{loops:(a.h0.li===0||a.h1.li===0)?[loop,...rest]:[pc.loops[0],loop,...rest.filter(l=>l!==pc.loops[0])],tf:pc.tf}]}
+  return null}
+const absA=pc=>Math.abs(areaOf(pc.loops[0]));
+function wedgeLine(cl){const e=G.sw*0.08+cl.ws[0],Lf=offsetLine(cl.P,cl.ws,1),Rt=offsetLine(cl.P,cl.ws,-1),d=norm([cl.P[0][0]-cl.P[1][0],cl.P[0][1]-cl.P[1][1]]);
+  const out=p=>[p[0]+d[0]*e,p[1]+d[1]*e];return [out(Lf[0]),...Lf,...Rt.reverse().slice(1),out(Rt[0])]}
+function wedgeCut1(pc,W,v){if(v>0)W=clearEnds(W,pc);const pr=firstPair(pc,W,v>1);if(pr.type!=='split')return null;const s=applySplit(pc,W,pr);if(!s.R)return [s.L];return [absA(s.L)>=absA(s.R)?s.L:s.R]}
+// mouth rebuilt on the sheet's real edge: the notch opens along the edge tangent where the crack enters, so it can't start buried in the vinyl
+function wedgeEdgeLine(pc,c){const H=hitsOf(c.P,pc.loops);if(!H.length)return null;const h=H[0],L=pc.loops[h.li],a=L[h.i],b=L[(h.i+1)%L.length],tE=norm([b[0]-a[0],b[1]-a[1]]);
+  let nO=[-tE[1],tE[0]];if(inPiece([h.pt[0]+nO[0]*1.5,h.pt[1]+nO[1]*1.5],pc))nO=[-nO[0],-nO[1]];
+  const k0=Math.floor(h.s),Pin=[h.pt,...c.P.slice(k0+1)],wIn=[c.ws[k0],...c.ws.slice(k0+1)];if(Pin.length<2)return null;
+  const Lf=offsetLine(Pin,wIn,1),Rt=offsetLine(Pin,wIn,-1),hw=wIn[0]/2,e1=[h.pt[0]+tE[0]*hw,h.pt[1]+tE[1]*hw],e2=[h.pt[0]-tE[0]*hw,h.pt[1]-tE[1]*hw];
+  const [mL,mR]=dist(e1,Lf[0])<dist(e2,Lf[0])?[e1,e2]:[e2,e1],o=G.sw*0.06,out=q=>[q[0]+nO[0]*o,q[1]+nO[1]*o];
+  return [out(mL),mL,...Lf.slice(1),...Rt.slice(1).reverse(),mR,out(mR)]}
+// re-entrant corner: both lips of the notch run back to one point out in the empty corner, so neither lip can land inside the other arm
+function wedgeApexLine(pc,c){const H=hitsOf(c.P,pc.loops);if(!H.length)return null;const k0=Math.floor(H[0].s),Pin=c.P.slice(k0+1),wIn=c.ws.slice(k0+1);if(Pin.length<2)return null;
+  const p=c.P[k0],d=norm([p[0]-Pin[0][0],p[1]-Pin[0][1]]);let O=p;for(let e=0;e<G.sw&&inPiece(O,pc);e+=1.5)O=[p[0]+d[0]*e,p[1]+d[1]*e];O=[O[0]+d[0]*G.sw*0.04,O[1]+d[1]*G.sw*0.04];
+  return [O,...offsetLine(Pin,wIn,1),...offsetLine(Pin,wIn,-1).reverse(),O]}
+// the notch outline cut at every place it crosses the edge; the notch is the smaller side. Same answer whichever way the ragged edge falls, so it goes first
+// a point just inside a polygon: off the middle of its longest edge, toward the inside
+function innerPt(p){const sg=areaOf(p)>0?1:-1;let bi=0,bl=0;for(let i=0;i<p.length;i++){const l=dist(p[i],p[(i+1)%p.length]);if(l>bl){bl=l;bi=i}}
+  const a=p[bi],b=p[(bi+1)%p.length],d=norm([b[0]-a[0],b[1]-a[1]]),e=Math.min(0.05,bl*0.01);return [(a[0]+b[0])/2-d[1]*e*sg,(a[1]+b[1])/2+d[0]*e*sg]}
+function wedgeAll(pc,W){const C=clearEnds(W,pc),S=splitAll(pc,C);if(!S)return null;
+  // whichever side holds pieces lying inside the notch outline (closed across open space) is the notch
+  let s1=0,s2=0;for(const x of S){const q=innerPt(x.pc.loops[0]);if(pip(q,C))x.side>0?s1++:s2++}if(s1===s2)return null;
+  const keep=s1>s2?-1:1;return S.filter(x=>x.side===keep).map(x=>x.pc)}
+function wedgeCut(pc,c,maxLoss=Infinity){const W=wedgeLine(c),minLoss=bandArea(c.P,c.ws)*0.1,ok=r=>{r=sane(pc,r,maxLoss);return r&&netA([pc])-netA(r)>=minLoss?r:null};
+  // the plain notch first: when it works it works every frame; the multi-crossing cut is the fallback (mixing them made notches flicker)
+  let r=ok(wedgeCut1(pc,W,0));if(r)return r;r=ok(wedgeAll(pc,W));if(r)return r;
+  for(let v=1;v<3;v++){const r=ok(wedgeCut1(pc,W,v));if(r)return r}
+  for(const W2 of [wedgeEdgeLine(pc,c),wedgeApexLine(pc,c)])if(W2)for(let v=0;v<2;v++){const r=ok(wedgeCut1(pc,W2,v));if(r)return r}return null}
+function regionCut(pc,line,poly){const pr=firstPair(pc,line);if(pr.type!=='split'||pr.h0.li!==0)return null;const s=applySplit(pc,line,pr);
+  const [small,big]=absA(s.L)<absA(s.R)?[s.L,s.R]:[s.R,s.L];if(absA(small)>0.35*absA(pc)||!pip(centroid(small.loops[0]),poly))return null;return [big]}
+function mapPieces(pieces,fn){const out=[];for(const pc of pieces){const r=fn(pc);if(r){for(const x of r)if(x&&x.loops[0].length>2&&Math.abs(areaOf(x.loops[0]))>0.5)out.push(x)}else out.push(pc)}return out}
+
+/* =========================================================
+   6. one frame of age t ∈ [0,1]
+   ========================================================= */
+function crackLine(k,t,pxW){const g=clamp((t-k.onset)/k.grow);if(g<=0)return null;const dt=t-k.onset-k.grow,o=0.55*smooth(dt/0.12)+0.45*Math.pow(clamp(dt/Math.max(0.2,1-k.onset-k.grow)),0.9),ext=k.ext??Math.max(2,G.sw*0.06);
+  // the last few % of a through-crack: the tip already brushes the (ragged) far edge, so call it through from here on, consistently,
+  // rather than let a V that almost splits the sheet split it in some frames and not in others
+  const done=k.hitEnd&&g>=0.92,dl=done?k.len:g*k.len;
+  const P=[[k.pts[0][0]-k.dir[0]*ext,k.pts[0][1]-k.dir[1]*ext]],S=[-ext];
+  for(let i=0;i<k.pts.length;i++){if(k.cum[i]<=dl){P.push(k.pts[i]);S.push(k.cum[i])}else{const a=k.pts[i-1],b=k.pts[i],f=(dl-k.cum[i-1])/((k.cum[i]-k.cum[i-1])||1);P.push([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]);S.push(dl);break}}
+  // every quantity is continuous in t: the hairline fades in as the crack runs, the V never pinches below a hairline,
+  // and once through, the V profile eases into the even gap instead of switching at once
+  const hair=G.sw*0.012*clamp(g*3),w=hair+o*k.maxW,b=done?smooth((t-k.onset-k.grow)/0.15):0;
+  // opening profile: a clean gap of nearly even width, a touch wider where it started, a faint ragged wobble
+  const span=Math.max(k.s0,k.len-k.s0)||1,fl=0.5+0.25*b,prof=s=>{s=clamp(s,0,k.len);const u=clamp(1-Math.abs(s-k.s0)/span);
+    return (fl+(1-fl)*Math.pow(u,1.2))*(0.85+0.3*(0.5+0.5*vnoise(s/(G.sw*0.7),k.seed)))*(1+0.1*vnoise(s/(G.sw*0.08),k.seed+3))};
+  if(done){const e=P[P.length-1];P.push([e[0]+k.endDir[0]*(ext+w),e[1]+k.endDir[1]*(ext+w)]);S.push(dl+ext)}
+  // the sheet's corners round off where the crack meets an edge (a quarter-circle flare in the opening): densify there so it stays round
+  // (not at a re-entrant corner: there the gap continues a notch whose sides already meet it at an obtuse angle, and a flare would only
+  //  bite a step out of the shallower side)
+  const rad=(k.branch||k.fromCrack)?0:Math.min(G.sw*0.05,k.len*0.15)*smooth(dt/0.2)*(k.wk||1),rad0=k.corner?0:rad;// only where it meets the letter's own edge
+  if(rad>0.3){const Z=s=>(rad0>0.3&&s<rad*1.4)||(done&&s>dl-rad*1.4),P2=[P[0]],S2=[S[0]];
+    for(let i=1;i<P.length;i++){const a=P[i-1],c=P[i],n=(Z(S[i-1])||Z(S[i]))?Math.max(1,Math.ceil(dist(a,c)/(rad/5))):1;
+      for(let j=1;j<=n;j++){const f=j/n;P2.push([a[0]+(c[0]-a[0])*f,a[1]+(c[1]-a[1])*f]);S2.push(S[i-1]+(S[i]-S[i-1])*f)}}
+    P.length=0;P.push(...P2);S.length=0;S.push(...S2)}
+  const fla=(d,rad)=>{if(rad<=0.3||d>=rad)return 0;const q=1-Math.max(0,d)/rad;return rad*(1-Math.sqrt(Math.max(0,1-q*q)))};
+  const ws=S.map(s=>{const tipF=clamp((dl-s)/(G.sw*0.5));return hair+o*k.maxW*(k.wk||1)*prof(s)*(b+(1-b)*tipF)+2*(fla(s,rad0)+(done?fla(dl-s,rad):0))});
+  return {P,ws,done}}
+function flapCut(f,e,torn){const L=G.loops[f.li],L1=f.kind==='edge'?f.L1:f.L1*e,L2=f.kind==='edge'?f.L2:f.L2*e,a=at(L,f.s-L1),b=at(L,f.s+L2),c=at(L,f.s),ext=Math.max(2,G.sw*0.06);
+  let A=[a.x,a.y],B=[b.x,b.y],line;
+  if(f.kind==='edge'){A=[a.x+f.n[0]*f.hA*e,a.y+f.n[1]*f.hA*e];B=[b.x+f.n[0]*f.hB*e,b.y+f.n[1]*f.hB*e]}
+  const len=dist(A,B)||1e-6,u=[(B[0]-A[0])/len,(B[1]-A[1])/len];let m=[-u[1],u[0]];if((c.x-A[0])*m[0]+(c.y-A[1])*m[1]<0)m=[-m[0],-m[1]];
+  let mid=[A,B];if(torn){const amp=G.sw*0.045,n=Math.max(2,Math.ceil(len/(G.sw*0.07)));mid=[A];
+    for(let i=1;i<n;i++){const t=i/n,o=((hash2(i,f.seed)-.5)*2+vnoise(t*3,f.seed+7))*amp;mid.push([A[0]+u[0]*len*t+m[0]*o,A[1]+u[1]*len*t+m[1]*o])}mid.push(B)}
+  if(f.kind==='edge')line=[[a.x-f.n[0]*ext,a.y-f.n[1]*ext],...mid,[b.x-f.n[0]*ext,b.y-f.n[1]*ext]];
+  else line=[[A[0]-u[0]*ext,A[1]-u[1]*ext],...mid,[B[0]+u[0]*ext,B[1]+u[1]*ext]];
+  return {line,A,m}}
+// a flap's footprint on the uncracked letter at size e (null if the fold doesn't cut it cleanly there)
+function flapFoot(f,e){const sw=G.sw,bp=G.base.find(pc=>inPiece(f.pin,pc));if(!bp)return null;
+  for(const de of [0,-0.01,0.01,-0.02,0.02]){const fc=flapCut(f,clamp(e+de,0.02,1),false),pr=firstPair(bp,fc.line);if(pr.type!=='split'||pr.h0.li!==0)continue;
+    const s=applySplit(bp,fc.line,pr);if(!s.R||!splitOk(bp,s.L,s.R))continue;const F=absA(s.L)<absA(s.R)?s.L:s.R;if(absA(F)<2||absA(F)>Math.min(0.25*absA(bp),0.9*sw*sw))continue;return {fc,F}}
+  return null}
+function buildFrame(t,pxW){const sw=G.sw;
+  let pieces=G.base.map(p=>({loops:p.loops,tf:null}));
+  // knife over-cut slits happened when the letter was cut, before any joint opened: cut them into the bare outline so a widening joint can't toggle them
+  // a slit whose notch can't be cut cleanly at every age (buried in a concave corner) is left out altogether, rather than blinking on and off
+  const slitCut=(k,t,ps)=>{const cl=crackLine(k,t,pxW);let ok=true;const r=mapPieces(ps,pc=>{if(!hitsOf(cl.P,pc.loops).length)return null;const x=wedgeCut(pc,cl,bandArea(cl.P,cl.ws)*1.6+sw*sw*0.03);if(!x)ok=false;return x});return ok?r:null};
+  if(G.slitPx!==pxW){G.slitPx=pxW;const b=G.base.map(p=>({loops:p.loops,tf:null}));for(const k of G.cracks)if(k.slit){k.ok=true;for(let i=0;i<=40&&k.ok;i++)if(!slitCut(k,i/40,b))k.ok=false}}
+  for(const k of G.cracks)if(k.slit&&k.ok)pieces=slitCut(k,t,pieces)||pieces;
+  // joints between hand-cut sheets: hairline at first, opening as the vinyl shrinks
+  for(const s of G.seams){const w=Math.max(pxW*1.1,sw*0.03)+t*sw*0.05*s.wm;pieces=mapPieces(pieces,pc=>gapCut(pc,s.pts,w))}
+  // cracks: a growing crack is a V-notch cut into the outline; once through, the sheet is split and the gap widens
+  // once per file: a through-crack whose open gap can't be cut at some later age (it would snap back to a V) gets a narrower opening, until it stays open
+  // (the consistency checks that tune k.wk / k.off / f.off run once per file in the background: runChecks)
+  for(const k of G.cracks){if(k.slit||k.off)continue;const cl=crackLine(k,t,pxW);if(!cl)continue;const cb=bboxOf(cl.P);let cl2=null,nT=0,nOk=0,gOk=false,fb=false;const A0=G._chk&&k.branch?netA(pieces):0;
+    pieces=mapPieces(pieces,pc=>{if(!boxHit(pieceBox(pc),cb))return null;const n=hitsOf(cl.P,pc.loops).length;if(n>=1)nT++;
+      let c=cl;if(cl.done&&(n>=2||(n===1&&!inPiece(cl.P[0],pc)&&!inPiece(cl.P[cl.P.length-1],pc)))){// (a crossing on a vertex can go uncounted: both ends outside means it's through)
+        let r=gapCut(pc,cl.P,cl.ws);for(const f of [0.85,0.7,0.5]){if(r)break;r=gapCut(pc,cl.P,cl.ws.map(w=>w*f));if(r&&G._chk)k._bad=true}// a frame where the full gap won't cut: a slightly narrower one, never a snap back to a V
+        if(r){gOk=true;nOk++}else fb=true;
+        // each sheet freed by this split starts shrinking (and settling a hair) from zero, about its own centre: continuous at the split
+        if(r&&r.length>1)for(const q of r){const cc=centroid(q.loops[0]),side=Math.sign((cc[0]-k.site[0])*-k.dir[1]+(cc[1]-k.site[1])*k.dir[0])||1;
+          q.tf=[...(q.tf||[]),{c:cc,born:k.onset+0.92*k.grow,sg:side*(hash2(k.seed&1023,side+3)<0.5?-1:1),r:0.6+0.8*hash2(k.seed&1023,side+7)}]}
+        if(r)return r;c=cl2||(cl2=crackLine({...k,hitEnd:false,len:k.len*0.94},t,pxW))}// through-crack that can't split here: keep it as a deep V so it never vanishes
+      if(n>=1){const r=wedgeCut(pc,c,bandArea(c.P,c.ws)*1.6+sw*sw*0.03);if(r)nOk++;return r}return null});
+    // check pass: the crack as a whole, frame by frame (as the eye sees it): once open it must stay open, once cut it must stay cut
+    if(G._chk&&k.branch){const loss=A0-netA(pieces);if(k._loss!=null&&Math.abs(loss-k._loss)>Math.max(30,sw*sw*0.004))k._bad=true;k._loss=loss}// a fork whose notch changes shape at once
+    if(G._chk&&nT){if(nOk===0&&k._any)k._bad=true;if(fb&&!gOk&&k._g)k._bad=true;if(nOk)k._any=true;if(gOk)k._g=true}}
+  if(G._chk)return null;
+  // chips break away where a crack meets the edge
+  // (a chip grows out from the crack mouth over a few years instead of popping out whole)
+  for(const c of G.chips)if(t>c.onset){const e=smooth((t-c.onset)/0.08);if(e<0.05)continue;const sc=p=>[c.P[0]+(p[0]-c.P[0])*e,c.P[1]+(p[1]-c.P[1])*e];
+    const line=c.line.map((p,i)=>i===0||i===c.line.length-1?p:sc(p));pieces=mapPieces(pieces,pc=>regionCut(pc,line,line))}
+  // (a fragment just broken off doesn't vanish at once: it erodes over a few years from its birth)
+  // small fragments erode away late: instead of vanishing in one frame they shrink to nothing as they pass the threshold
+  const drop=sw*sw*0.5*smooth((t-0.55)/0.45);
+  pieces=pieces.filter(pc=>{const a=Math.abs(areaOf(pc.loops[0]));if(drop<=0||a>=drop*1.7)return true;const c=centroid(pc.loops[0]),nz=0.5+0.5*vnoise(c[0]/(1.5*sw)+vnoise(c[1]/(1.5*sw),G.seed+11)*3,G.seed+5);
+    const q=a/(drop*(0.3+1.4*nz)),born=pc.tf&&pc.tf.length?Math.max(...pc.tf.map(l=>l.born||0)):0,s=1-(1-smooth((q-0.35)/0.65))*smooth((t-born)/0.12);if(s<=0.02)return false;if(s<1)pc.tf=[...(pc.tf||[]),{c,s,a:0,fixed:true}];return true});
+  // (no rigid per-sheet shrink/twist: a sheet born from a split would jump. Shrinkage shows as the cracks opening.)
+  // flaps: cut off along the fold and curl inward; they only ever curl further (no tearing off: that was a one-frame event).
+  // The flap's footprint F is fixed by the uncracked letter, so a crack running through it later doesn't change its size:
+  // every current sheet is cut by the fold, and whatever lies inside F lifts.
+  const flaps=[];
+  // each flap may only grow as far as its fold still cuts the uncracked letter cleanly (fixed once per file): it stops growing there instead of vanishing
+  if(!G.flapsChecked){G.flapsChecked=true;for(const f of G.flaps){f.emax=0;for(let i=1;i<=60;i++){if(!flapFoot(f,i/60)){if(f.emax)break;continue}f.emax=i/60}}}
+    for(const f of G.flaps){if(f.off)continue;const p=(t-f.onset)/f.grow;if(p<=0||f.emax<0.05)continue;const e=Math.min(f.emax,easeOut(clamp(p)));if(e<0.02)continue;
+    const theta=f.maxTheta*smooth(Math.min(1,p*1.1));if(theta<0.002)continue;
+    const bp=G.base.find(pc=>inPiece(f.pin,pc));if(!bp)continue;
+    // if the fold lands on a degenerate spot (on the uncracked letter or on a sheet a crack made), nudge it by a hair rather than drop the flap for a frame
+    const tryFold=de=>{const ff=flapFoot(f,clamp(e+de,0.02,f.emax));if(!ff)return null;const {fc,F}=ff;
+      const FB=pieceBox(F),Fp=F.loops[0],next=[],lift=[];
+      for(const pc of pieces){if(!boxHit(pieceBox(pc),FB)){next.push(pc);continue}
+        let items=hitsOf(fc.line,pc.loops).length?splitAll(pc,fc.line):[{pc,side:0}];
+        if(!items){const q=firstPair(pc,fc.line);if(q.type==='split'&&q.h0.li===0){const s2=applySplit(pc,fc.line,q);if(s2.R&&splitOk(pc,s2.L,s2.R))items=[{pc:s2.L},{pc:s2.R}]}}
+        if(!items)return null;
+        for(const it of items){const L0=it.pc.loops[0],a=Math.abs(areaOf(L0));if(!(a>0.5))continue;const cc=centroid(L0),q=pip(cc,L0)?cc:innerPt(L0);
+          if(a<=absA(F)*1.05+1&&pip(q,Fp))lift.push({poly:L0,A:fc.A,m:fc.m,theta,tf:pc.tf,fi:f});else next.push(it.pc)}}
+      return {next,lift}};
+    // take the first nudge that lifts (nearly) the whole footprint; if none does, the one that lifts the most
+    let best=null,bA=-1;const FA=(flapFoot(f,clamp(e,0.02,f.emax))||{F:null}).F,full=FA?absA(FA)*0.75:0;
+    for(const de of [0,-0.005,0.005,-0.01,0.01,-0.02,0.02,-0.04,0.04]){const r=tryFold(de);if(!r)continue;const la=r.lift.reduce((s,x)=>s+Math.abs(areaOf(x.poly)),0);if(la>bA){bA=la;best=r}if(la>=full)break}
+    if(G._fchk){const la=Math.max(0,bA);if(f._prev!=null&&la<f._prev*0.6-4)f._bad=true;f._prev=Math.max(la,f._prev||0)}
+    if(best){pieces=best.next;flaps.push(...best.lift)}}
+  // newest link first (it is about the sheet's own centre), then its parents'
+  const SHR=0.008,ROT=0.0015,lk=l=>{if(l.fixed)return l;const age=Math.max(0,t-l.born);return {c:l.c,s:1-SHR*l.r*age,a:ROT*l.sg*l.r*age}};
+  const T=(tf,p)=>{if(!tf)return p;for(let i=tf.length-1;i>=0;i--){const L=lk(tf[i]),dx=(p[0]-L.c[0])*L.s,dy=(p[1]-L.c[1])*L.s,cs=Math.cos(L.a),sn=Math.sin(L.a);p=[L.c[0]+dx*cs-dy*sn,L.c[1]+dx*sn+dy*cs]}return p};
+  pieces=pieces.map(pc=>({loops:pc.loops.map(l=>l.map(p=>T(pc.tf,p)))}));
+  for(const f of flaps){f.poly=f.poly.map(p=>T(f.tf,p));f.A=T(f.tf,f.A);if(f.tf)f.m=rot(f.m,f.tf.reduce((a,l)=>a+lk(l).a,0))}
+  flaps.sort((a,b)=>a.theta-b.theta);
+  return {pieces,flaps}}
+
+/* =========================================================
+   7. render — flat colour; a curled flap only gets one quiet tone step
+   ========================================================= */
+let K=1,PXW=1,DPR=1,T=0,FG=hex2rgb('#000000'),BG=hex2rgb('#e6e4df');
+// a curled flap, as clean vector: one silhouette in the letter colour, plus (once it has rolled past vertical) its back in one quiet tone.
+// No strokes, no slices: nothing that shows as seams or stubs when the file is blown up to poster size.
+function drawFlap(c,f){const {poly,A,m,theta}=f;const sOf=p=>(p[0]-A[0])*m[0]+(p[1]-A[1])*m[1];
+  // densify (the curl bends straight edges into curves) and tuck the fold edge 0.6 under the sheet so no hairline shows along the fold
+  const dense=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],n=Math.max(1,Math.ceil(dist(a,b)/1.5));for(let k=0;k<n;k++)dense.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n])}
+  const tucked=dense.map(p=>{const s=sOf(p);return s<0.3?[p[0]-m[0]*(s+0.6),p[1]-m[1]*(s+0.6)]:p});
+  let D=0;for(const p of dense)D=Math.max(D,sOf(p));
+  c.fillStyle=rgb(FG);
+  if(D<0.5||theta<0.01){c.beginPath();polyPath(c,tucked);c.fill();return}// barely lifted: lies flat
+  // seen from above, the curl stays over its own footprint: clip to it so no fin pokes past the letter edge
+  c.save();c.beginPath();polyPath(c,tucked);c.clip();
+  const R=D/theta,map=p=>{const s=sOf(p);if(s<=0)return p;const x=R*Math.sin(s/R);return [p[0]+(x-s)*m[0],p[1]+(x-s)*m[1]]};
+  const sT=theta>Math.PI/2?R*Math.PI/2:Infinity;
+  const face=sT<Infinity?clipHalf(tucked,p=>sT-sOf(p)):tucked;if(face.length>=3){c.beginPath();polyPath(c,face.map(map));c.fill()}
+  if(sT<Infinity){const back=clipHalf(dense,p=>sOf(p)-(sT-0.3));if(back.length>=3){c.fillStyle=rgb(mix(FG,BG,0.3));c.beginPath();polyPath(c,back.map(map));c.fill()}}
+  c.restore()}
+let frame=null,frameT=-1;
+function drawFrame(c,f,k,bg){c.setTransform(1,0,0,1,0,0);if(bg){c.fillStyle=rgb(BG);c.fillRect(0,0,c.canvas.width,c.canvas.height)}else c.clearRect(0,0,c.canvas.width,c.canvas.height);
+  c.setTransform(k,0,0,k,0,0);c.fillStyle=rgb(FG);c.beginPath();for(const pc of f.pieces)for(const l of pc.loops)polyPath(c,l);c.fill('nonzero');
+  for(const fl of f.flaps)drawFlap(c,fl)}
+function render(){if(!G)return;if(frameT!==T||!frame){frame=buildFrame(T,PXW);frameT=T}drawFrame(ctx,frame,K,true)}
+
+/* =========================================================
+   layout & wiring
+   ========================================================= */
+function layout(){if(!G)return;const sg=$('#stage'),aw=sg.clientWidth-32,ah=sg.clientHeight-32,cs=Math.max(0.05,Math.min(aw/G.W,ah/G.H));
+  DPR=Math.min(window.devicePixelRatio||1,2);K=cs*DPR;PXW=1/cs;cv.style.width=G.W*cs+'px';cv.style.height=G.H*cs+'px';cv.width=Math.round(G.W*K);cv.height=Math.round(G.H*K);frame=null;render()}
+let raf=0;const req=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;render()})};
+const slider=$('#t'),yr=$('#yr'),openL=$('#open');
+slider.addEventListener('input',()=>{T=slider.value/1000;yr.textContent=Math.round(T*40)+'년';req()});
+$('#fgc').addEventListener('input',e=>{FG=hex2rgb(e.target.value);req()});
+$('#bgc').addEventListener('input',e=>{BG=hex2rgb(e.target.value);theme();req()});
+// the whole window takes the background colour; the UI ink flips to whichever of near-black / near-white reads on it
+function theme(){const [r,g,b]=BG.map(v=>{v/=255;return v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2.4)}),L=0.2126*r+0.7152*g+0.0722*b,dark=L<0.18;
+  const st=document.documentElement.style;st.setProperty('--bg',rgb(BG));st.setProperty('--fg',dark?'#ececea':'#111');st.setProperty('color-scheme',dark?'dark':'light')}
+// a new seed re-rolls the ageing (cracks, forks, chips, flaps) on the same outline
+function reseed(v){if(!G)return;v=Math.max(0,Math.min(4294967295,Math.round(+v)||0));$('#seed').value=v;if(v===G.seed)return;
+  G.seed=v;G.flapsChecked=false;G.checked=false;G.slitPx=null;genFeatures();frame=null;req();G.ready=runChecks()}
+$('#seed').addEventListener('change',e=>reseed(e.target.value));
+$('#seed').addEventListener('keydown',e=>{if(e.key==='Enter')reseed(e.target.value)});
+$('#reseed').addEventListener('click',()=>reseed(Math.floor(Math.random()*1e6)));
+
+/* =========================================================
+   vector export — the current frame, recorded through the same drawing calls as the screen, written as EPS or SVG
+   ========================================================= */
+function recordFrame(t=T,pxW=PXW){if(!G)return null;const f=t===T&&frame&&frameT===T?frame:buildFrame(t,pxW),ops=[];let path=[],cur=null;
+  const R={fillStyle:'#000',strokeStyle:'#000',lineWidth:1,
+    beginPath(){path=[];cur=null},moveTo(x,y){cur={pts:[[x,y]],closed:false};path.push(cur)},lineTo(x,y){if(!cur)this.moveTo(x,y);else cur.pts.push([x,y])},
+    closePath(){if(cur)cur.closed=true;cur=null},fill(rule){ops.push({k:'f',col:this.fillStyle,rule:rule||'nonzero',path})},save(){},clip(){ops.push({k:'c',path})},restore(){ops.push({k:'r'})},stroke(){ops.push({k:'s',col:this.strokeStyle,lw:this.lineWidth,path})}};
+  R.fillStyle=rgb(FG);R.beginPath();for(const pc of f.pieces)for(const l of pc.loops)polyPath(R,l);R.fill('nonzero');for(const fl of f.flaps)drawFlap(R,fl);
+  return {W:G.W,H:G.H,ops}}
+const colOf=s=>{const m=String(s).match(/\d+(\.\d+)?/g)||[0,0,0];return m.slice(0,3).map(Number)};
+const n2=v=>(Math.round(v*100)/100).toString();
+// polyline → smooth cubic Béziers (Catmull-Rom), keeping real corners sharp (turn > 35°): no facets when the file is blown up
+function bez(pts,closed){const n=pts.length;if(n<3)return {start:pts[0],segs:pts.slice(1).map(p=>[p,p,p])};
+  const P=i=>closed?pts[(i+n)%n]:pts[Math.max(0,Math.min(n-1,i))];
+  const corner=i=>{if(!closed&&(i<=0||i>=n-1))return true;const a=P(i-1),b=P(i),c=P(i+1),u=[b[0]-a[0],b[1]-a[1]],v=[c[0]-b[0],c[1]-b[1]],lu=Math.hypot(...u),lv=Math.hypot(...v);
+    if(lu<1e-9||lv<1e-9)return true;return Math.acos(clamp((u[0]*v[0]+u[1]*v[1])/(lu*lv),-1,1))>0.61};
+  const C=[];for(let i=0;i<n;i++)C.push(corner(i));const segs=[],m=closed?n:n-1;
+  for(let i=0;i<m;i++){const p1=P(i),p2=P(i+1),L=dist(p1,p2);let t1=C[i]?[0,0]:[(p2[0]-P(i-1)[0])/6,(p2[1]-P(i-1)[1])/6],t2=C[(i+1)%n]?[0,0]:[(P(i+2)[0]-p1[0])/6,(P(i+2)[1]-p1[1])/6];
+    const cap=(t)=>{const l=Math.hypot(...t),mx=L/3;return l>mx?[t[0]*mx/l,t[1]*mx/l]:t};t1=cap(t1);t2=cap(t2);
+    segs.push([[p1[0]+t1[0],p1[1]+t1[1]],[p2[0]-t2[0],p2[1]-t2[1]],p2])}
+  return {start:pts[0],segs}}
+function toEPS(F,bg=true){const {W,H,ops}=F,o=[`%!PS-Adobe-3.0 EPSF-3.0`,`%%BoundingBox: 0 0 ${Math.ceil(W)} ${Math.ceil(H)}`,`%%HiResBoundingBox: 0 0 ${n2(W)} ${n2(H)}`,`%%Title: ${G.name||'sheet'}`,`%%Creator: sheet ageing`,`%%EndComments`,
+    `gsave 0 ${n2(H)} translate 1 -1 scale`];if(bg)o.push(`${colOf(rgb(BG)).map(v=>n2(v/255)).join(' ')} setrgbcolor newpath 0 0 moveto ${n2(W)} 0 lineto ${n2(W)} ${n2(H)} lineto 0 ${n2(H)} lineto closepath fill`);
+  for(const op of ops){if(op.k==='r'){o.push('grestore');continue}
+    o.push(op.k==='c'?'gsave newpath':colOf(op.col).map(v=>n2(v/255)).join(' ')+' setrgbcolor newpath');
+    for(const s of op.path){const cl=s.closed||op.k!=='s',B=bez(s.pts,cl);o.push(`${n2(B.start[0])} ${n2(B.start[1])} moveto `+B.segs.map(([a,b,c])=>`${n2(a[0])} ${n2(a[1])} ${n2(b[0])} ${n2(b[1])} ${n2(c[0])} ${n2(c[1])} curveto`).join(' ')+(cl?' closepath':''))}
+    o.push(op.k==='c'?'clip newpath':op.k==='f'?(op.rule==='evenodd'?'eofill':'fill'):`${n2(op.lw)} setlinewidth 1 setlinejoin stroke`)}
+  o.push('grestore','showpage','%%EOF');return o.join('\n')}
+function toSVG(F,bg=true){const {W,H,ops}=F,o=[`<?xml version="1.0" encoding="UTF-8"?>`,`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n2(W)} ${n2(H)}" width="${n2(W)}" height="${n2(H)}">`,];if(bg)o.push(`<rect width="${n2(W)}" height="${n2(H)}" fill="${rgb(BG)}"/>`);
+  let nc=0;for(const op of ops){if(op.k==='r'){o.push('</g>');continue}const d=op.path.map(s=>{const cl=s.closed||op.k!=='s',B=bez(s.pts,cl);return 'M'+n2(B.start[0])+' '+n2(B.start[1])+B.segs.map(([a,b,c])=>`C${n2(a[0])} ${n2(a[1])} ${n2(b[0])} ${n2(b[1])} ${n2(c[0])} ${n2(c[1])}`).join('')+(cl?'Z':'')}).join('');
+    if(op.k==='c'){nc++;o.push(`<clipPath id="c${nc}"><path d="${d}"/></clipPath><g clip-path="url(#c${nc})">`);continue}
+    o.push(op.k==='f'?`<path d="${d}" fill="${op.col}" fill-rule="${op.rule}"/>`:`<path d="${d}" fill="none" stroke="${op.col}" stroke-width="${n2(op.lw)}" stroke-linejoin="round"/>`)}
+  o.push('</svg>');return o.join('\n')}
+// ---- saving: in the artifact viewer files go through the downloads capability (EPS travels inside a zip there); locally a plain link
+function note(m,ms){const b=$('#busy');b.textContent=m;clearTimeout(note.t);if(ms)note.t=setTimeout(()=>{if(b.textContent===m)b.textContent=''},ms)}
+const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=u=>{let c=~0;for(let i=0;i<u.length;i++)c=CRCT[(c^u[i])&255]^(c>>>8);return ~c>>>0};
+// minimal stored (uncompressed) zip, UTF-8 names; PNG/EPS frames don't gain much from deflate anyway
+function zipper(){const parts=[],cen=[],te=new TextEncoder();let off=0,n=0;
+  return {add(name,data){if(typeof data==='string')data=te.encode(data);const nm=te.encode(name),crc=crc32(data),L=data.length,h=new DataView(new ArrayBuffer(30)),c=new DataView(new ArrayBuffer(46));
+      h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(12,0x21,true);h.setUint32(14,crc,true);h.setUint32(18,L,true);h.setUint32(22,L,true);h.setUint16(26,nm.length,true);
+      c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(14,0x21,true);c.setUint32(16,crc,true);c.setUint32(20,L,true);c.setUint32(24,L,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+      parts.push(h.buffer,nm,data);cen.push(c.buffer,nm);off+=30+nm.length+L;n++},
+    blob(){let cs=0;for(const p of cen)cs+=p.byteLength;const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,n,true);e.setUint16(10,n,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+      return new Blob([...parts,...cen,e.buffer],{type:'application/zip'})}}}
+const VIEWER_EXT=/\.(png|svg|zip|ai|pdf|txt|json)$/i;
+async function dl(name,data){
+  if(window.claude&&typeof window.claude.use==='function'){let api=null;try{api=await window.claude.use('downloads')}catch(e){}
+    if(!api){note('이 화면에서는 저장할 수 없음',4000);return false}
+    if(!VIEWER_EXT.test(name)){const z=zipper();z.add(name,typeof data==='string'?data:new Uint8Array(await data.arrayBuffer()));data=z.blob();name=name.replace(/\.[^.]+$/,'')+'.zip'}
+    try{await api.save({filename:name,data});return true}
+    catch(e){const c=e&&e.code;note(c==='declined'?'저장 취소됨':c==='too_large'?'파일이 너무 큼: 길이나 폭을 줄여 주세요':c==='rate_limited'?'잠시 후 다시':'저장할 수 없음',4000);return false}}
+  const a=document.createElement('a'),url=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);return true}
+const baseName=()=>(G.name||'sheet').replace(/\.[^.]+$/,'').replace(/[\\/:*?"<>|]/g,'_');
+function save(ext,text){const F=recordFrame();if(!F)return;dl(`${baseName()}_${Math.round(T*40)}년.${ext}`,text(F))}
+// ---- frame sequence for After Effects: 0→40 years spread evenly over length×fps frames, zipped
+// ---- After Effects: one shape layer, every outline a path with a hold keyframe per frame (vertices + Bézier tangents), written as an
+// ExtendScript that builds the comp when run (File > Scripts > Run Script File). Paths keep their slot from frame to frame by nearest centre.
+function rdp(pts,tol){if(pts.length<3)return pts.slice();const keep=new Uint8Array(pts.length);keep[0]=keep[pts.length-1]=1;const st=[[0,pts.length-1]];
+  while(st.length){const [a,b]=st.pop();const A=pts[a],B=pts[b],dx=B[0]-A[0],dy=B[1]-A[1],L=Math.hypot(dx,dy)||1e-9;let mi=-1,md=tol;
+    for(let i=a+1;i<b;i++){const d=Math.abs((pts[i][0]-A[0])*dy-(pts[i][1]-A[1])*dx)/L;if(d>md){md=d;mi=i}}if(mi>0){keep[mi]=1;st.push([a,mi],[mi,b])}}
+  return pts.filter((_,i)=>keep[i])}
+function rdpLoop(l,tol){if(l.length<5)return l;let far=0,fd=-1;for(let i=1;i<l.length;i++){const d=dist(l[i],l[0]);if(d>fd){fd=d;far=i}}
+  const a=rdp(l.slice(0,far+1),tol),b=rdp(l.slice(far).concat([l[0]]),tol);const out=a.concat(b.slice(1,-1));return out.length>=3?out:l}
+// a closed loop → flat [x,y, inX,inY, outX,outY, …] in comp pixels (tangents relative to their vertex, as AE wants them)
+function aePath(l,sc){const B=bez(l,true),n=l.length,o=new Array(n*6),r=v=>Math.round(v*sc*100)/100;
+  for(let i=0;i<n;i++){o[i*6]=r(l[i][0]);o[i*6+1]=r(l[i][1])}
+  B.segs.forEach(([c1,c2],i)=>{const j=(i+1)%n;o[i*6+4]=r(c1[0]-l[i][0]);o[i*6+5]=r(c1[1]-l[i][1]);o[j*6+2]=r(c2[0]-l[j][0]);o[j*6+3]=r(c2[1]-l[j][1])});
+  for(let i=0;i<o.length;i++)if(o[i]===undefined||!isFinite(o[i]))o[i]=0;return o}
+const loopC=l=>{let x=0,y=0;for(const p of l){x+=p[0];y+=p[1]}return [x/l.length,y/l.length]};
+// give this frame's loops the slots of the nearest loops of the frame before (greedy by distance); new ones take free slots
+function slotOf(prev,items){const pairs=[];items.forEach((it,i)=>prev.forEach((c,j)=>{if(c)pairs.push([dist(c,it.c),i,j])}));pairs.sort((a,b)=>a[0]-b[0]);
+  const got=new Array(items.length).fill(-1),used=new Set();for(const [,i,j] of pairs){if(got[i]>=0||used.has(j))continue;got[i]=j;used.add(j)}
+  let nx=0;for(let i=0;i<items.length;i++)if(got[i]<0){while(used.has(nx))nx++;got[i]=nx;used.add(nx)}return got}
+async function aeScript(o,stale){const sc=o.w/G.W,tol=0.25/sc,pxW=Math.min(PXW,1/sc),N=o.N;
+  const bodyK=[],flapK=[];let prevB=[],prevF=[],nb=0,nf=0;
+  for(let i=0;i<N;i++){const F=recordFrame(i/(N-1),pxW),body=[],flaps=[];let cur=null;
+    for(const op of F.ops){if(op.k==='c'){cur={clip:op.path[0].pts,face:null,back:null};continue}if(op.k==='r'){if(cur)flaps.push(cur);cur=null;continue}
+      if(op.k!=='f')continue;const fg=op.col===rgb(FG);
+      if(cur){const L=op.path[0]&&op.path[0].pts;if(L&&L.length>=3){if(fg)cur.face=L;else cur.back=L}}
+      else if(fg&&op===F.ops[0]){for(const s of op.path)if(s.pts.length>=3)body.push(s.pts)}
+      else if(fg){flaps.push({clip:op.path[0].pts,face:op.path[0].pts,back:null})}}
+    const bi=body.map(l=>({l,c:loopC(l)})),bs=slotOf(prevB,bi),fi=flaps.map(f=>({f,c:loopC(f.clip)})),fs=slotOf(prevF,fi);
+    const nB=[],nF=[];bi.forEach((it,k)=>{nB[bs[k]]=it.c});fi.forEach((it,k)=>{nF[fs[k]]=it.c});prevB=nB;prevF=nF;
+    const rowB={},rowF={};bi.forEach((it,k)=>{rowB[bs[k]]=aePath(rdpLoop(it.l,tol),sc);nb=Math.max(nb,bs[k]+1)});
+    fi.forEach((it,k)=>{const f=it.f,P=l=>l?aePath(rdpLoop(l,tol),sc):null;rowF[fs[k]]=[P(f.clip),P(f.face),P(f.back)];nf=Math.max(nf,fs[k]+1)});
+    bodyK.push(rowB);flapK.push(rowF);
+    if(i%3===2||i===N-1){note(`셰이프 ${Math.round((i+1)/N*100)}%`);await new Promise(r=>setTimeout(r,0));if(stale())return null}}
+  // per slot: one key per frame where it changes (an absent loop is an empty path), written as arrays the script turns into Shapes
+  const E='0',enc=a=>a?'['+a.join(',')+']':E,col=c=>'['+c.map(v=>(v/255).toFixed(4)).join(',')+']';
+  const lines=[];const slotKeys=(rows,get)=>{const out=[];let last=null;rows.forEach((r,i)=>{const v=enc(get(r));if(v!==last){out.push(i+','+v);last=v}});return '['+out.join(',')+']'};
+  const B=[];for(let s=0;s<nb;s++)B.push(slotKeys(bodyK,r=>r[s]));
+  const Fl=[];for(let s=0;s<nf;s++)Fl.push('['+[0,1,2].map(q=>slotKeys(flapK,r=>r[s]&&r[s][q])).join(',')+']');
+  const name=baseName().replace(/["\\]/g,'');
+  return '\uFEFF'+[`// ${name} · 시드 ${G.seed} · ${N}프레임 · ${o.fps}fps · 0→40년`,
+    '// After Effects: 파일 > 스크립트 > 스크립트 파일 실행… 에서 이 파일을 고르면 새 컴포지션이 만들어집니다.',
+    '// 셰이프 레이어 "시트지" 안에 글자 조각마다 패스가 하나씩 있고, 프레임마다 정지(hold) 키프레임이 들어 있습니다.',
+    '// 말린 모서리는 "말림 n" 그룹(앞면·뒷면, 각 그룹은 겉모양 패스와 병합 경로-교차로 잘림)입니다.',
+    '#target aftereffects',
+    '(function(){',
+    `var W=${Math.round(G.W*sc)},H=${Math.round(G.H*sc)},N=${N},FPS=${o.fps},FG=${col(FG)},BK=${col(mix(FG,BG,0.3))},BGC=${col(BG)},WITHBG=${o.bg?'true':'false'};`,
+    `var BODY=[\n${B.join(',\n')}\n];`,
+    `var FLAP=[\n${Fl.join(',\n')}\n];`,
+    AE_RUNTIME,'})();'].join('\n')}
+const AE_RUNTIME=String.raw`if(!app.project)app.newProject();
+app.beginUndoGroup("시트지 노화");
+var comp=app.project.items.addComp("시트지 노화",W,H,1,N/FPS,FPS);comp.bgColor=BGC;
+if(WITHBG){var bgl=comp.layers.addSolid(BGC,"배경",W,H,1);bgl.locked=true}
+var L=comp.layers.addShape();L.name="시트지";
+var root=L.property("ADBE Root Vectors Group");
+var EMPTY=new Shape();EMPTY.vertices=[[0,0],[0,0],[0,0]];EMPTY.inTangents=[[0,0],[0,0],[0,0]];EMPTY.outTangents=[[0,0],[0,0],[0,0]];EMPTY.closed=true;
+function mk(a){if(!a)return EMPTY;var s=new Shape(),v=[],it=[],ot=[];for(var i=0;i<a.length;i+=6){v.push([a[i],a[i+1]]);it.push([a[i+2],a[i+3]]);ot.push([a[i+4],a[i+5]])}s.vertices=v;s.inTangents=it;s.outTangents=ot;s.closed=true;return s}
+function keys(prop,K){if(!K.length){prop.setValue(EMPTY);return}var t=[],v=[];for(var i=0;i<K.length;i+=2){t.push(K[i]/FPS);v.push(mk(K[i+1]))}
+  if(t.length===1){prop.setValue(v[0]);return}prop.setValuesAtTimes(t,v);for(var k=1;k<=prop.numKeys;k++)prop.setInterpolationTypeAtKey(k,KeyframeInterpolationType.HOLD,KeyframeInterpolationType.HOLD)}
+function group(parent,name){var g=parent.addProperty("ADBE Vector Group");g.name=name;return g}
+// adding a property can invalidate earlier references in AE: build each group's contents first, then look the paths up again
+function build(parent,name,paths,color,merge){var g=group(parent,name),c=g.property("ADBE Vectors Group");
+  for(var i=0;i<paths.length;i++)c.addProperty("ADBE Vector Shape - Group");
+  if(merge){var m=c.addProperty("ADBE Vector Filter - Merge");m.property("ADBE Vector Merge Type").setValue(4)}
+  var f=c.addProperty("ADBE Vector Graphic - Fill");f.property("ADBE Vector Fill Color").setValue([color[0],color[1],color[2],1]);
+  var gg=parent.property(parent.numProperties),cc=gg.property("ADBE Vectors Group");
+  for(var j=0;j<paths.length;j++){var pg=cc.property(j+1);pg.name=(paths[j].nm||("패스 "+(j+1)));keys(pg.property("ADBE Vector Shape"),paths[j].k)}}
+for(var f=0;f<FLAP.length;f++){var fg=group(root,"말림 "+(f+1)),fc=root.property(root.numProperties).property("ADBE Vectors Group");
+  build(fc,"뒷면",[{k:FLAP[f][0],nm:"겉모양"},{k:FLAP[f][2],nm:"뒷면"}],BK,true);
+  fc=root.property(root.numProperties).property("ADBE Vectors Group");
+  build(fc,"앞면",[{k:FLAP[f][0],nm:"겉모양"},{k:FLAP[f][1],nm:"앞면"}],FG,true)}
+// (the first group in a shape layer is drawn in front: curls first, the letter body last, behind them)
+var body=[];for(var i=0;i<BODY.length;i++)body.push({k:BODY[i],nm:"조각 "+(i+1)});
+build(root,"글자",body,FG,false);
+comp.openInViewer();app.endUndoGroup();`;
+let SEQ=false;
+const seqOpts=()=>{const sec=clamp(+$('#sqs').value||10,1,120),fps=clamp(Math.round(+$('#sqr').value)||24,1,60);return {fmt:$('#sqf').value,fps,N:Math.max(2,Math.min(3600,Math.round(sec*fps))),w:clamp(Math.round(+$('#sqw').value)||1920,64,8000),bg:$('#sqb').checked}};
+function seqInfo(){const o=seqOpts();$('#sqwl').hidden=o.fmt==='eps';$('#sqn').textContent=`${o.N}프레임 · 1프레임 ${(40/(o.N-1)).toFixed(2)}년`}
+async function exportSeq(){if(!G||SEQ)return;SEQ=true;const g=G,seed=g.seed,o=seqOpts(),go=$('#sqgo');go.style.opacity=.4;
+  try{note('준비 중…');await g.ready;const stale=()=>G!==g||g.seed!==seed;if(stale())return;
+    if(o.fmt==='ae'){const js=await aeScript(o,stale);if(!js){note('시퀀스 중단됨',3000);return}note('');await dl(`${baseName()}_AE_${o.N}f_${o.fps}fps.jsx`,js);return}
+    const base=baseName(),z=zipper(),pad=i=>String(i).padStart(4,'0');let cvs,c2,s;
+    if(o.fmt==='png'){s=o.w/g.W;cvs=document.createElement('canvas');cvs.width=o.w;cvs.height=Math.round(g.H*s);c2=cvs.getContext('2d')}
+    for(let i=0;i<o.N;i++){const t=i/(o.N-1);
+      if(o.fmt==='png'){drawFrame(c2,buildFrame(t,1/s),s,o.bg);const b=await new Promise(r=>cvs.toBlob(r,'image/png'));z.add(`${base}_${pad(i)}.png`,new Uint8Array(await b.arrayBuffer()))}
+      else z.add(`${base}_${pad(i)}.eps`,toEPS(recordFrame(t,PXW),o.bg));
+      if(i%3===2||i===o.N-1){note(`시퀀스 ${Math.round((i+1)/o.N*100)}%`);await new Promise(r=>setTimeout(r,0));if(stale()){note('시퀀스 중단됨',3000);return}}}
+    z.add('README.txt',[`${base} · 시드 ${seed} · ${o.N}프레임 · ${o.fps}fps · ${(o.N/o.fps).toFixed(2)}초`,`프레임 번호 i → (i ÷ ${o.N-1}) × 40년  (0000 = 0년, ${pad(o.N-1)} = 40년)`,'',
+      'After Effects:',o.fmt==='png'?'  파일 > 가져오기 > 파일 > 첫 프레임 선택 > "PNG 시퀀스" 체크 > 가져오기':'  파일 > 가져오기 > 파일 > 첫 프레임 선택 > "EPS 시퀀스"(Illustrator/PDF/EPS 시퀀스) 체크 > 가져오기',
+      `  푸티지 해석(Ctrl+Alt+G) > 다음 프레임 속도로 가정: ${o.fps}`,o.fmt==='png'?(o.bg?'  배경색이 포함되어 있습니다.':'  배경은 투명(알파 포함, 스트레이트)입니다. 글자색은 채우기/색조 효과로 바꿀 수 있습니다.'):'  레이어의 "연속 래스터화" 스위치를 켜면 어떤 크기로 키워도 선명합니다.','  시간 리매핑을 켜면 노화 속도를 키프레임으로 조절할 수 있습니다.'].join('\r\n'));
+    note('');await dl(`${base}_${o.fmt}_${o.N}f_${o.fps}fps.zip`,z.blob())}
+  finally{SEQ=false;go.style.opacity=''}}
+$('#seqb').addEventListener('click',()=>{const p=$('#seqp');p.hidden=!p.hidden;seqInfo()});
+for(const id of ['#sqf','#sqs','#sqr','#sqw'])$(id).addEventListener('input',seqInfo);
+$('#sqgo').addEventListener('click',exportSeq);
+$('#eps').addEventListener('click',()=>save('eps',toEPS));
+$('#svg').addEventListener('click',()=>save('svg',toSVG));
+let rt=0;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(layout,150)});
+function status(s){openL.textContent=s??'파일 열기'}
+// once per file/seed, in the background (slices of a few frames, so the page stays live; at age 0 nothing it tunes is visible yet):
+//  · a through-crack whose open gap can't be cut at some later age (it would snap back to a V) gets a narrower opening, until it stays open;
+//    a fork its widening parent swallows is left out
+//  · a flap whose fold stops cutting cleanly partway (a widening crack runs through it) would drop its lifted part at once: it is left out
+async function runChecks(){const g=G,pxW=PXW,N=240,slice=()=>new Promise(r=>setTimeout(r,0));$('#busy').textContent='다듬는 중…';
+  const sweep=async flag=>{for(let i=1;i<=N;i++){g[flag]=true;buildFrame(i/N,pxW);g[flag]=false;if(i%6===0){await slice();if(G!==g)return false}}return true};
+  for(const k of g.cracks)k.wk=1;
+  for(let pass=0;pass<8;pass++){for(const k of g.cracks){k._g=false;k._any=false;k._bad=false;k._loss=null}if(!await sweep('_chk'))return;
+    const bad=g.cracks.filter(k=>k._bad&&!k.off);if(!bad.length)break;for(const k of bad){if(k.branch&&(k.wk<0.6||pass>=2))k.off=true;else k.wk*=0.75}}
+  for(let pass=0;pass<3;pass++){for(const f of g.flaps){f._prev=null;f._bad=false}if(!await sweep('_fchk'))return;
+    const bad=g.flaps.filter(f=>f._bad&&!f.off);if(!bad.length)break;for(const f of bad)f.off=true}
+  if(G!==g)return;g.checked=true;$('#busy').textContent='';frame=null;req()}
+function fail(e){console.error(e);status(e.message||'실패');setTimeout(()=>status(),2500)}
+// only the latest request is built: a slower earlier one (a font still loading) must not land on top of it
+let BUILD=0;
+async function build(D,seed,id=++BUILD){status('…');await new Promise(r=>setTimeout(r,30));if(id!==BUILD)return;
+  try{const {mb,cov,W,H}=await rasterize(D);if(id!==BUILD)return;const raw=trace(cov,W,H);G=analyze(raw,mb,W,H,seed);G.name=CURNAME;$('#seed').value=G.seed;genFeatures();frame=null;layout();status();G.ready=runChecks()}catch(e){fail(e)}}
+let CURNAME='을지로';
+async function openFile(file){if(!file)return;lastTxt="";const seed=strHash(file.name+file.size);CURNAME=file.name;
+  try{if(/svg/i.test(file.type)||/\.svg$/i.test(file.name))await build(svgDrawable(await file.text()),seed);
+    else if(/\.(ai|pdf)$/i.test(file.name)||/pdf|postscript/.test(file.type))await build(await pdfDrawable(await file.arrayBuffer()),seed);
+    else{const url=URL.createObjectURL(file);const img=await loadImg(url);await build(imageDrawable(img),seed)}}catch(e){fail(e)}}
+$('#file').addEventListener('change',e=>{openFile(e.target.files[0]);e.target.value=''});
+window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('drop',e=>{e.preventDefault();openFile(e.dataTransfer.files[0])});
+theme();
+async function useText(){const str=$('#txt').value.trim();if(!str)return;const font=$('#fnt').value,vert=$('#vert').checked,id=++BUILD;status('…');
+  try{await Promise.race([document.fonts.load(`900 340px ${FONTS[font].split(',')[0]}`,str),new Promise(r=>setTimeout(r,3000))])}catch(e){}
+  if(id!==BUILD)return;CURNAME=str;await build(textDrawable(str,font,vert),strHash(str+'|'+font+(vert?'|v':'')),id)}
+let lastTxt='';const txtGo=()=>{const k=$('#txt').value.trim()+'|'+$('#fnt').value+'|'+$('#vert').checked;if(!$('#txt').value.trim()||k===lastTxt)return;lastTxt=k;useText()};
+$('#txt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();txtGo()}});
+$('#txt').addEventListener('change',txtGo);
+$('#fnt').addEventListener('change',txtGo);$('#vert').addEventListener('change',txtGo);
+// the default sheet is the lettering file beside the page; where it can't be fetched (opened from disk), typed lettering instead
+(async()=>{try{const r=await fetch('lettering.ai');if(!r.ok)throw new Error(r.status);const b=await r.blob();await openFile(new File([b],'lettering.ai',{type:'application/pdf'}))}
+  catch(e){$('#txt').value='을지로';txtGo()}})();
+</script>
+</body>
+</html>
